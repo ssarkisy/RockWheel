@@ -65,7 +65,7 @@ Playlists shows each playlist with a collage of its albums' covers, how many son
 
 Smart playlists can change while you're out listening. Give a song five stars on the iPod and it appears in your five-star playlist, even if you copied the song yourself. You can make your own playlists on the iPod too, and name them with the click wheel. Playlists you make on the iPod, On-The-Go included, stay on the iPod: Finder and iTunes don't import them into your library.
 
-Shuffle works as on a stock iPod: Off, Songs or Albums. Albums plays each album from start to finish and picks the next album at random. With Shuffle on, Play on an album or a playlist starts at a random song. **Shuffle Songs** in the main menu shuffles your music with one press. If you turn on **Shuffle Albums** in Settings › Main Menu, the row becomes **Shuffle** and lets you choose songs or albums.
+Shuffle works as on a stock iPod: Off, Songs or Albums. Albums plays each album from start to finish and picks the next album at random. With Shuffle on, Play on an album or a playlist starts at a random song. Turn on **Albums in Order** in Settings, under Shuffle, and an album you play from Albums, an artist or Cover Flow plays in its track order even with Shuffle on, while Songs, playlists and everything else still shuffle. **Shuffle Songs** in the main menu shuffles your music with one press. If you turn on **Shuffle Albums** in Settings › Main Menu, the row becomes **Shuffle** and lets you choose songs or albums.
 
 ## Podcasts and audiobooks
 
