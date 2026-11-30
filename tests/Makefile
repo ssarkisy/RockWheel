@@ -90,14 +90,14 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 
 .PHONY: all check check-keys check-itunesdb check-covers check-codecs \
 	check-wheel check-disk check-lines check-panic check-hang check-fw \
-	check-orders check-bar check-compilations clean
+	check-orders check-bar check-compilations check-instant-mix clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
 	$(BUILD)/test_fw $(BUILD)/test_orders $(BUILD)/test_skin_ratio
 
 check: check-keys check-itunesdb check-covers check-wheel check-codecs \
 	check-compilations check-disk check-lines check-panic check-hang \
-	check-fw check-orders check-bar
+	check-fw check-orders check-bar check-instant-mix
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -155,6 +155,11 @@ $(BUILD)/test_covers: $(OBJ)/covers/test_covers.o $(OBJ)/apps/covers_table.o \
 
 check-covers: $(BUILD)/test_covers
 	@$(BUILD)/test_covers
+
+# Instant Mix: tools/instant_mix.py's file, and instant_mix_file.c reading it
+# (instant_mix/Makefile; Python 3 with numpy, and zlib)
+check-instant-mix:
+	@$(MAKE) --no-print-directory -C instant_mix check
 
 # The crash record: panic_record.c, which the panic and the boot's reader use
 $(BUILD)/test_panic_record: $(OBJ)/panic/test_panic_record.o \
@@ -466,5 +471,6 @@ check-compilations: warble
 
 clean:
 	rm -rf $(BUILD)
+	@$(MAKE) --no-print-directory -C instant_mix clean
 
 -include $(shell find $(OBJ) -name '*.d' 2>/dev/null)
