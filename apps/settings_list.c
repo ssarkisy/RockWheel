@@ -91,6 +91,9 @@
 #include "skin_engine/menu_cover.h"
 #include "night_mode.h"
 #include "scrobbler.h"
+#ifdef HAVE_TAGCACHE
+#include "instant_mix.h"
+#endif
 
 #define UNUSED {.RESERVED=NULL}
 #define INT(a) {.int_ = a}
@@ -2936,6 +2939,12 @@ const struct settings_list settings[] = {
                 formatter_time_unit_0_is_off, getlang_time_unit_0_is_off, NULL),
     /* on: the covers go by at their full speed, as the codec takes the
        CPU from them while it plays */
+#ifdef HAVE_TAGCACHE
+    /* off as Shuffle is: a song plays its list until Instant Mix is asked
+       for */
+    OFFON_SETTING(0, instant_mix, LANG_INSTANT_MIX, false, "instant mix",
+                  instant_mix_setting),
+#endif
     OFFON_SETTING(0, coverflow_pause, LANG_COVER_FLOW_PAUSE, true,
                   "cover flow pause", NULL),
     /* on: Search greys the letters no name goes on with, and the wheel goes
@@ -3115,6 +3124,8 @@ const struct settings_list settings[] = {
                   "now playing menu dark theme", NULL),
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_NIGHT_MODE], LANG_NIGHT_MODE, true,
                   "now playing menu night mode", NULL),
+    OFFON_SETTING(0, wps_menu_show[WPS_MENU_INSTANT_MIX], LANG_INSTANT_MIX,
+                  true, "now playing menu instant mix", NULL),
 #ifdef HAVE_PITCHCONTROL
     /* How fast podcasts and audiobooks play, set with Select. config.cfg keeps the
        stock iPod's slower, normal, faster; then the speeds' names up to the top. */

@@ -116,6 +116,9 @@ extern struct battery_tables_t device_battery_tables; /* powermgmt.c */
 #include "bitarray.h"
 #include "file_internal.h" /* for MAX_OPEN_FILES */
 #include "hang.h"
+#ifdef HAVE_TAGCACHE
+#include "instant_mix.h"
+#endif
 
 #define PCOC_WRAPPER(_x_)   WRAPPER(_x_)
 
@@ -1009,6 +1012,10 @@ static const struct plugin_api rockbox_api = {
     root_menu_cover_flow_left,
 #endif
     buf_hold_fill,
+#ifdef HAVE_TAGCACHE
+    instant_mix_has,
+    instant_mix_start,
+#endif
 };
 
 static int plugin_buffer_handle;

@@ -69,6 +69,7 @@ bool tagtree_go_to_track(const char *path, bool artist, int *dirlevel,
    tagtree_go_to_track() */
 bool tagtree_row_goes_to(bool album);
 int tagtree_row_song(void);
+bool tagtree_row_song_path(char *buf, int buflen);
 bool tagtree_go_to_song(int idx, bool artist, int *dirlevel, int *selected_item);
 /* The file at next is a played episode that the music, going on from the
    episode at playing, passes over: both Finder's podcasts of one show, the

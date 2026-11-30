@@ -1242,6 +1242,12 @@ struct plugin_api {
 #endif
     /* the music's buffer not filled ahead as a plugin opens (buffering.h) */
     void (*buf_hold_fill)(long ticks);
+#ifdef HAVE_TAGCACHE
+    /* a song's Instant Mix: whether the file has it, and playing it
+       (instant_mix.h) */
+    bool (*instant_mix_has)(const char *path);
+    bool (*instant_mix_start)(const char *path);
+#endif
 };
 
 /* plugin header */

@@ -73,6 +73,9 @@
 #define SYS_CALL_INCOMING         MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 3)
 #define SYS_CALL_HUNG_UP          MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 4)
 #define SYS_VOLUME_CHANGED        MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 5)
+/* to the UI, from playback: Instant Mix's list nears its end, for more songs
+   (apps/instant_mix.c) */
+#define SYS_INSTANT_MIX           MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 6)
 
 #define IS_SYSEVENT(ev)           ((ev & SYS_EVENT) == SYS_EVENT)
 
