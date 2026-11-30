@@ -67,6 +67,12 @@ Smart playlists can change while you're out listening. Give a song five stars on
 
 Shuffle works as on a stock iPod: Off, Songs or Albums. Albums plays each album from start to finish and picks the next album at random. With Shuffle on, Play on an album or a playlist starts at a random song. **Shuffle Songs** in the main menu shuffles your music with one press. If you turn on **Shuffle Albums** in Settings › Main Menu, the row becomes **Shuffle** and lets you choose songs or albums.
 
+## Instant Mix
+
+Pick a song and RockWheel keeps playing songs that sound like it, for as long as you listen. Which songs sound alike comes from [harmonie](https://github.com/mxschll/harmonie), which analyses your music on a computer or a home server. A script turns its analysis into a small file for the iPod, so nothing heavy runs on the iPod itself. See [Instant Mix in detail](docs/advanced.md#instant-mix-in-detail).
+
+Hold Select on a song anywhere (Music's lists, Search, a playlist, Up Next or Cover Flow) and choose **Start Instant Mix**. Turn on **Instant Mix** in Settings, under Shuffle and Repeat, and choosing a song in Songs or Search starts its mix straight away. The same switch is in the Now Playing menu, with **Start Instant Mix** for the song playing. A mix is an ordinary list in Up Next: Play Next and Play Last work in it, and it goes on after a restart. Songs harmonie hasn't analysed play as they always have.
+
 ## Podcasts and audiobooks
 
 Podcasts shows which episodes are new and how much is left in the one you've started. Episodes and audiobooks can play up to twice as fast. To change the speed, press Select in Now Playing until the speed shows and turn the wheel. Music always plays at normal speed. Your place in an episode and the episodes you've finished stay on the iPod, and Podcasts on the Mac doesn't get them back. You can sort shows by name or by their newest episode. Episodes you copied yourself can be deleted on the iPod, one at a time or all of a show's played episodes at once.
