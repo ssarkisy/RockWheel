@@ -183,7 +183,7 @@ MENUITEM_SETTING_SHARED(lastfm_item, &global_settings.scrobbler, NULL);
 #endif
 MENUITEM_SETTING(pause_rewind, &global_settings.pause_rewind, NULL);
 #ifdef HAVE_PLAY_FREQ
-MENUITEM_SETTING(play_frequency, &global_settings.play_frequency, NULL);
+MENUITEM_SETTING_SHARED(play_frequency, &global_settings.play_frequency, NULL);
 #endif
 #ifdef HAVE_ALBUMART
 MENUITEM_SETTING(album_art, &global_settings.album_art, NULL);

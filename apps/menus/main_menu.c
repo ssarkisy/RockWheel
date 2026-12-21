@@ -976,6 +976,9 @@ MAKE_MENU(settings_playback, ID2P(LANG_PLAYBACK), NULL, Icon_NOICON,
 #ifdef HAVE_PITCHCONTROL
           &music_pitch_item, &music_pitch_view_item,
 #endif
+#ifdef HAVE_PLAY_FREQ
+          &play_frequency,
+#endif
           &resume_rewind,
 #ifdef HAVE_HEADPHONE_DETECTION
           &unplug_mode,

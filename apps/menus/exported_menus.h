@@ -61,6 +61,9 @@ extern const struct menu_item_ex
 #ifdef HAVE_CROSSFADE
         crossfade,
 #endif
+#ifdef HAVE_PLAY_FREQ
+        play_frequency,
+#endif
 #ifdef HAVE_HEADPHONE_DETECTION
         unplug_mode,
 #endif
