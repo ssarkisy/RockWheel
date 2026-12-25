@@ -23645,18 +23645,21 @@
     ipodcolor: "Now Playing"
     ipodvideo: "Now Playing"
     ipod6g: "Now Playing"
+    ipodnano3g: "Now Playing"
   </source>
   <dest>
     *: none
     ipodcolor: "Most szól"
     ipodvideo: "Lejátszás alatt"
     ipod6g: "Lejátszás alatt"
+    ipodnano3g: "Lejátszás alatt"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>
@@ -24556,18 +24559,21 @@
     ipodcolor: "Shuffle Songs"
     ipodvideo: "Shuffle Songs"
     ipod6g: "Shuffle Songs"
+    ipodnano3g: "Shuffle Songs"
   </source>
   <dest>
     *: none
     ipodcolor: "Véletlen zenék"
     ipodvideo: "Véletlen zenék"
     ipod6g: "Véletlen zenék"
+    ipodnano3g: "Véletlen zenék"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>

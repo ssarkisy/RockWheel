@@ -426,11 +426,11 @@ enum itunesdb_cover_reason {
    shows a song's sharp cover (not on the iPod photo), and as the slideshow
    shows an album's picture (menu_slideshow.c). */
 #define ITUNESDB_LARGE_SIDE LCD_HEIGHT
-#ifdef IPOD_6G
-/* The iPod classic's large frame, Finder's 1060, is 320x320: the pane shows it
-   at ITUNESDB_LARGE_SIDE, reduced as it is loaded (itunesdb.c,
-   large_reduced()), and Cover Flow's slides are made of it halved
-   (slide_large_format()). */
+#if defined(IPOD_6G) || defined(IPOD_NANO3G)
+/* The iPod classic's and Nano 3G's large frame, Finder's 1060, is 320x320:
+   the pane shows it at ITUNESDB_LARGE_SIDE, reduced as it is loaded
+   (itunesdb.c, large_reduced()), and Cover Flow's slides are made of it
+   halved (slide_large_format()). */
 #define ITUNESDB_LARGE_REDUCED
 #endif
 

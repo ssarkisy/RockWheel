@@ -19971,18 +19971,21 @@
     ipodcolor: "Now Playing"
     ipodvideo: "Now Playing"
     ipod6g: "Now Playing"
+    ipodnano3g: "Now Playing"
   </source>
   <dest>
     *: none
     ipodcolor: "Soando"
     ipodvideo: "Reproducindo"
     ipod6g: "Reproducindo"
+    ipodnano3g: "Reproducindo"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>
@@ -20882,18 +20885,21 @@
     ipodcolor: "Shuffle Songs"
     ipodvideo: "Shuffle Songs"
     ipod6g: "Shuffle Songs"
+    ipodnano3g: "Shuffle Songs"
   </source>
   <dest>
     *: none
     ipodcolor: "Aleatorio"
     ipodvideo: "Cancións ao chou"
     ipod6g: "Cancións ao chou"
+    ipodnano3g: "Cancións ao chou"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>

@@ -135,7 +135,7 @@
 #include "rb-loader.h"
 #endif
 
-#if defined(IPOD_6G) && !defined(SIMULATOR)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && !defined(SIMULATOR)
 #include "norboot-target.h"
 #endif
 
@@ -2720,7 +2720,7 @@ static bool dbg_device_data(void)
 #endif /* defined(HAVE_DEVICEDATA)*/
 
 
-#if defined(IPOD_6G) && !defined(SIMULATOR)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && !defined(SIMULATOR)
 static bool dbg_syscfg(void) {
     struct simplelist_info info;
     struct SysCfg syscfg;
@@ -3074,7 +3074,7 @@ static const struct {
         {"Device data", dbg_device_data },
 #endif
 
-#if defined(IPOD_6G) && !defined(SIMULATOR)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && !defined(SIMULATOR)
         {"View SysCfg", dbg_syscfg },
         {"Dump bootflash to file", dbg_bootflash_dump },
 #endif

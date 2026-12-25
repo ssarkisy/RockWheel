@@ -494,20 +494,20 @@ void usb_set_skip_first_drive(bool skip);
 /* read the iPod's description, which mass storage gives a computer as
  * Apple's firmware does; false when the disk has none */
 bool usb_storage_load_ipod_xml(void);
-#if (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)) \
-    && !defined(SIMULATOR)
+#if (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G) \
+     || defined(IPOD_NANO3G)) && !defined(SIMULATOR)
 /* A text in Apple's SysCfg in the flash, by its tag as Apple names it:
  * "SrNm" the serial number, "Mod#" the model number. Its printable
  * characters up to the first other or a space, into text of size; false
  * when the flash has none. None in the simulator, which has no flash */
 bool usb_storage_ipod_syscfg_text(const char *tag, char *text, size_t size);
 #endif
-#if defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)
 /* the USB serial number Apple's disk mode gives the iPod photo or the
  * classic, into 17 chars; false when the flash holds no GUID */
 bool usb_storage_ipod_serial(char *serial);
 #endif
-#if defined(IPOD_6G) && !defined(SIMULATOR)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && !defined(SIMULATOR)
 /* the classic's SysCfg has its GUID and serial number, which its
  * description is made with; without, the plain drive (usb_fallback.h) */
 bool usb_storage_ipod_identity(void);
