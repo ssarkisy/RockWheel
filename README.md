@@ -1,4 +1,4 @@
-![RockWheel 3.0.1 on iPod Photo, iPod Video and iPod classic](docs/images/banner-3.0.1.png)
+![RockWheel 3.0.2 on iPod Photo, iPod Video and iPod classic](docs/images/banner-3.0.2.png)
 
 <a href="https://github.com/sponsors/ssarkisy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsor-dark.svg"><img src="docs/images/sponsor-light.svg" alt="Sponsor" width="104" height="32"></picture></a> <a href="https://buymeacoffee.com/sarkisian"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/coffee-dark.svg"><img src="docs/images/coffee-light.svg" alt="Buy me a coffee" width="158" height="32"></picture></a>
 

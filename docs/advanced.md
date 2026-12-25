@@ -117,7 +117,7 @@ Update the RockWheel app first, then choose **Update** for the iPod or rerun the
 
 **Updating by hand?** Extract the [firmware zip for your model](#release-files-and-bootloaders) at the root of the iPod, replacing existing files. If you installed extra games, extract the matching games zip or the individual games you use. Older games won't run on the new firmware. Saves and high scores carry over.
 
-Eject before unplugging, especially on the iPod classic. It may still be writing data after the computer shows the copy as complete. Turn Hold off so RockWheel starts. Expect **Scanning disk…** on the first startup after [updating to 3.0.1](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.1).
+Eject before unplugging, especially on the iPod classic. It may still be writing data after the computer shows the copy as complete. Turn Hold off so RockWheel starts. Expect **Scanning disk…** on the first startup after [updating from 3.0.0 or earlier](https://github.com/ssarkisy/RockWheel/releases/tag/v3.0.1).
 
 <details>
 <summary>Updating from a version older than 3.0</summary>
@@ -296,7 +296,7 @@ If the full list won't fit, **Songs** opens in sections. If memory runs out duri
 - **Mac** — The app installed RockWheel on Photo and classic and updated Video and classic. Rebuilding synced covers was tested with Finder on macOS 26. Tests with iOpenPod used a disk image. Rebuilding with iTunes on Windows remains untested.
 - **Windows** — The app updated Video, imported iTunes playlist folders and installed RockWheel on classic. First installs on Video and Photo, cover generation and Last.fm uploads remain untested.
 - **Linux** — On Steam Deck, the script installed RockWheel on Photo and classic. The app installed it on Photo and updated classic. Video hasn't been tested on Linux hardware. The x86_64 AppImage requires a system as recent as Ubuntu 22.04 with `udisks2`, a polkit agent, `fusermount3` and OpenSSL 3.
-- **Cars** — Standard and iPhone Mode worked in cars with 2.2.0. Later changes through 3.0.1 haven't been tested in a car.
+- **Cars** — Standard and iPhone Mode worked in cars with 2.2.0. Later changes through 3.0.2 haven't been tested in a car.
 
 ## Build from source
 
