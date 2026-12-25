@@ -135,14 +135,14 @@ int ata_dma_range_at_boot(void)
     return range_at_boot;
 }
 
-static void set_dma_range(void)
+static void set_dma_range(unsigned long range)
 {
     const unsigned long control = IDE_DMA_CONTROL;
     if (range_at_boot < 0)
         range_at_boot = (control & IDE_DMA_CONTROL_RANGE)
                         >> IDE_DMA_CONTROL_RANGE_POS;
     IDE_DMA_CONTROL = (control & ~IDE_DMA_CONTROL_RANGE)
-                      | ATA_DMA_RANGE << IDE_DMA_CONTROL_RANGE_POS;
+                      | range << IDE_DMA_CONTROL_RANGE_POS;
 }
 #endif
 
@@ -214,17 +214,14 @@ bool ata_dma_setup(void *addr, unsigned long bytes, bool write) {
         return false;
 
     /* Writes only need to be word-aligned, but by default DMA
-     * is not used for writing on non-SSDs as it appears to be slower,
-     * unless the target writes by DMA as Apple's firmware does.
+     * is not used for writing on non-SSDs as it appears to be slower.
      * Asked each time: flash can be known only once it has been read.
      */
     if (write) {
         if ((unsigned long)addr & 3)
             return false;
-#ifndef ATA_DMA_WRITES_ANY_DISK
         if (!ata_disk_isssd())
             return false;
-#endif
     }
 
 #if ATA_MAX_UDMA > 2
@@ -266,7 +263,7 @@ bool ata_dma_setup(void *addr, unsigned long bytes, bool write) {
     IDE0_CFG |= IDE_CFG_INTRQ;
 
 #ifdef ATA_DMA_RANGE
-    set_dma_range();
+    set_dma_range(ata_disk_isssd() ? ATA_DMA_RANGE : 0);
 #endif
     IDE_DMA_CONTROL |= 2;
     IDE_DMA_LENGTH = bytes - 4;

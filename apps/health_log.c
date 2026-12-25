@@ -1569,7 +1569,7 @@ void health_note_set_up(void)
 {
 #ifdef HAVE_ATA_COUNTERS
     health_note("disk DMA set-up: bits 16-18 were %d, now %d",
-                ata_dma_range_at_boot(), ATA_DMA_RANGE);
+                ata_dma_range_at_boot(), ata_disk_isssd() ? ATA_DMA_RANGE : 0);
 #endif
 }
 #endif

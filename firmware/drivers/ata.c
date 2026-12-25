@@ -748,7 +748,6 @@ static int ata_transfer_sectors(uint64_t start,
     long began;
 #ifdef HAVE_ATA_DMA
     bool usedma;
-    bool write_by_pio = false;
 #endif
 
     if (start + incount > total_sectors) {
@@ -799,13 +798,9 @@ static int ata_transfer_sectors(uint64_t start,
 
 #ifdef HAVE_ATA_DMA
         /* DMA if it is supported and the parameters allow it. PIO for the try
-           after no answer, as it polls the status and needs no INTRQ, and for
-           those after a hard disk's failed DMA write, as in Apple's firmware
-           after a checksum error */
-        usedma = dma_mode && !tries.last && !write_by_pio
+           after no answer, as it polls the status and needs no INTRQ */
+        usedma = dma_mode && !tries.last
                  && ata_dma_setup(inbuf, incount * log_sector_size, write);
-        if (usedma && write && !ata_disk_isssd())
-            write_by_pio = true;
 #endif
 
 #ifdef HAVE_LBA48

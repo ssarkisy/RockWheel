@@ -288,13 +288,12 @@
 // #define IRAM_LCDFRAMEBUFFER IBSS_ATTR /* put the lcd frame buffer in IRAM */
 
 
-/* reads and writes by DMA, as in Apple's firmware */
+/* reads by DMA, and writes to flash; a hard disk is written by PIO */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
-/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 3.1.1 */
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 3.1.1;
+   for flash alone, 0 with a hard disk */
 #define ATA_DMA_RANGE 5
-/* a hard disk is written by DMA too, not flash alone */
-#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this, if you can switch on/off the lineout */

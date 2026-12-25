@@ -442,13 +442,12 @@
 #define HAVE_IAP_ACCESSORY_POLL
 #endif
 
-/* reads and writes by DMA, as in Apple's firmware */
+/* reads by DMA, and writes to flash; a hard disk is written by PIO */
 #ifndef BOOTLOADER
 #define HAVE_ATA_DMA
-/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.3 */
+/* bits 16-18 of the disk's DMA control (ata-pp5020.c), from Apple's 1.3;
+   for flash alone, 0 with a hard disk */
 #define ATA_DMA_RANGE 3
-/* a hard disk is written by DMA too, not flash alone */
-#define ATA_DMA_WRITES_ANY_DISK
 #endif
 
 /* Define this if a programmable hotkey is mapped */

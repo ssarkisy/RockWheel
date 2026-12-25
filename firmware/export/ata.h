@@ -192,7 +192,7 @@ struct ata_counters
 };
 const struct ata_counters *ata_get_counters(void);
 #ifdef ATA_DMA_RANGE
-/* What the DMA control's bits 16-18 held before ATA_DMA_RANGE was first set
+/* What the DMA control's bits 16-18 held before they were first set
    there (ata-pp5020.c), -1 before the first DMA */
 int ata_dma_range_at_boot(void);
 #endif

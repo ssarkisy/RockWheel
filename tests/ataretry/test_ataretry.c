@@ -98,7 +98,6 @@ static struct
     unsigned long on_us, reset_us, spin_us, command_us;
     unsigned long block_us;         /* PIO's, after each block */
     struct faults transfers, power_ons, resets;
-    bool bad_dma_writes;            /* each ends with a checksum error */
     /* its state */
     bool powered, spinning, dirty;
     int multiple, dma_mode;
@@ -251,8 +250,6 @@ static void look(void)
     {
         if (drive.fault == ERROR || drive.fault == LATE_ERROR)
             answer_error(0x40);
-        else if (drive.phase == DMA && drive.write && drive.bad_dma_writes)
-            answer_error(0x84);
         else if (drive.phase == DMA)
             dma_done();
         else
@@ -640,23 +637,18 @@ static int read_at(long sector, int count, int odd)
     return rc;
 }
 
-static int write_from(long sector, int count, int odd)
+static int write_at(long sector, int count)
 {
     static uint8_t seed;
     const unsigned long from = now;
     seed += 31;
     for (int i = 0; i < count * SECTOR_SIZE; i++)
-        buffer[odd + i] = i * 3 + seed + (i >> 7);
-    const int rc = ata_write_sectors(FIRST + sector, count, buffer + odd);
+        buffer[i] = i * 3 + seed + (i >> 7);
+    const int rc = ata_write_sectors(FIRST + sector, count, buffer);
     done("write", rc, from);
     if (!rc)
-        memcpy(shadow[sector], buffer + odd, count * SECTOR_SIZE);
+        memcpy(shadow[sector], buffer, count * SECTOR_SIZE);
     return rc;
-}
-
-static int write_at(long sector, int count)
-{
-    return write_from(sector, count, 0);
 }
 
 /* nothing but what was written has changed */
@@ -772,20 +764,19 @@ static void missed_interrupts(void)
     CHECK(took > 280 && took < 281); /* the reset's 9 waits */
 }
 
-/* PIO's waits, as a write from an address not a word's and a read to an odd
-   one have */
+/* PIO's waits, as a disk's writes and a read to an odd address have */
 static void stuck_pio(void)
 {
     boot("disk's write, busy for good once", DISK);
     drive.transfers.next[0] = STUCK;
-    CHECK_EQ(write_from(100, 64, 2), 0);
+    CHECK_EQ(write_at(100, 64), 0);
     CHECK(took > 30 && took < 31);
     CHECK_EQ(counters.retried[1], 1);
     check_media();
 
     boot("disk's write, busy for good always", DISK);
     drive.transfers.rest = STUCK;
-    CHECK(write_from(100, 64, 2) < 0);
+    CHECK(write_at(100, 64) < 0);
     CHECK_EQ(drive.pio, 2);
     CHECK(took > 45 && took < 46);
 
@@ -793,72 +784,6 @@ static void stuck_pio(void)
     drive.transfers.next[0] = STUCK;
     CHECK_EQ(read_at(100, 64, 1), 0);
     CHECK(took > 30 && took < 31);
-}
-
-/* A disk whose DMA writes fail, each or once, is written by PIO in the same
-   request, and tried by DMA again in the next; flash and reads stay with DMA */
-static void failed_dma_writes(void)
-{
-    boot("disk's DMA writes all fail", DISK);
-    drive.bad_dma_writes = true;
-    for (int i = 1; i <= 3; i++)
-    {
-        CHECK_EQ(write_at(100 + 64 * i, 64), 0);
-        CHECK(took < 1);
-        CHECK_EQ(drive.dma, i);
-        CHECK_EQ(drive.pio, i);
-        CHECK_EQ(drive.soft_resets, i);
-        CHECK_EQ(counters.retried[0], i);
-    }
-    check_media();
-    drive.dma = drive.pio = 0;
-    CHECK_EQ(read_at(100, 256, 0), 0);
-    CHECK_EQ(drive.dma, 1);
-    put_to_sleep();
-    CHECK_EQ(write_at(300, 16), 0);
-    put_off();
-    CHECK_EQ(write_at(400, 16), 0);
-    CHECK_EQ(drive.pio, 2);
-    check_media();
-
-    boot("disk's DMA write fails, and two by PIO", DISK);
-    drive.transfers.next[0] = drive.transfers.next[1]
-        = drive.transfers.next[2] = ERROR;
-    CHECK_EQ(write_at(100, 64), 0);
-    CHECK_EQ(drive.dma, 1);
-    CHECK_EQ(drive.pio, 3);
-    check_media();
-
-    boot("disk's writes all fail", DISK);
-    drive.transfers.rest = ERROR;
-    CHECK(write_at(100, 64) < 0);
-    CHECK(took > 5 && took < 6);
-    CHECK_EQ(drive.dma, 1);
-
-    boot("disk's DMA write with no answer", DISK);
-    drive.transfers.next[0] = STUCK;
-    CHECK_EQ(write_at(100, 64), 0);
-    CHECK(took > 10 && took < 11);
-    CHECK_EQ(drive.dma, 1);
-    CHECK_EQ(drive.pio, 1);
-    check_media();
-
-    boot("disk's read fails three times", DISK);
-    drive.transfers.next[0] = drive.transfers.next[1]
-        = drive.transfers.next[2] = ERROR;
-    CHECK_EQ(read_at(100, 64, 0), 0);
-    CHECK_EQ(drive.pio, 0);
-
-    boot("flash's DMA writes fail", FLASH);
-    drive.transfers.next[0] = drive.transfers.next[1]
-        = drive.transfers.next[2] = ERROR;
-    CHECK_EQ(write_at(100, 64), 0);
-    CHECK_EQ(drive.dma, 4);
-    CHECK_EQ(drive.pio, 0);
-    check_media();
-    drive.bad_dma_writes = true;
-    CHECK(write_at(100, 64) < 0);
-    CHECK_EQ(drive.pio, 0);
 }
 
 /* A slow answer is an answer: no reset for it, and an error that came late
@@ -878,7 +803,7 @@ static void slow_disks(void)
 
     boot("disk's write, 25 s", DISK);
     drive.command_us = 25 * SECOND;
-    CHECK_EQ(write_from(100, 64, 2), 0);
+    CHECK_EQ(write_at(100, 64), 0);
     CHECK_EQ(drive.soft_resets, 0);
 
     boot("disk's first read, a spin-up of 9 s", DISK);
@@ -948,7 +873,7 @@ static void slow_blocks(void)
     /* the first try has none: as long as the blocks come */
     boot("disk's write, 6 s a block", DISK);
     drive.block_us = 6 * SECOND;
-    CHECK_EQ(write_from(100, 256, 2), 0);
+    CHECK_EQ(write_at(100, 256), 0);
     CHECK(took > 96 && took < 97);
     CHECK_EQ(drive.soft_resets, 0);
     check_media();
@@ -1219,9 +1144,9 @@ static void long_waits(void)
             done("wake ahead", 0, from);
         }
         else
-            /* another thread's; a disk's by PIO, with no limit of 10 s for
-               INTRQ */
-            CHECK_EQ(write_from(200, 64, kind == DISK ? 2 : 0), 0);
+            CHECK_EQ(write_at(200, 64), 0); /* another thread's; a disk's
+                                               is by PIO, with no limit of
+                                               10 s for INTRQ */
         CHECK(took > 25 && took < 28);
         CHECK_EQ(ata_state, ATA_ON);
         CHECK_EQ(read_at(100, 64, 0), 0);
@@ -1330,7 +1255,6 @@ int main(int argc, char **argv)
     check_time_limit(60);
     missed_interrupts();
     stuck_pio();
-    failed_dma_writes();
     slow_disks();
     slow_blocks();
     failed_wakes();
