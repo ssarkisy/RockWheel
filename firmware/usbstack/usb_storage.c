@@ -2635,7 +2635,8 @@ static char ipod_xml[IPOD_XML_PAGE * IPOD_XML_PAGES + 1];
 static int ipod_xml_size;
 static char ipod_revision[5] = "1.62";
 
-#if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G) \
+    || defined(IPOD_NANO3G)
 #ifdef IPOD_VIDEO
 #include "ipod_sysinfo_5g.h"
 #include "ipod_description.h"
@@ -2644,6 +2645,9 @@ _Static_assert(IPOD_DESCRIPTION_MAX == IPOD_XML_PAGE * IPOD_XML_PAGES,
 #elif defined(IPOD_COLOR)
 #include "ipod_sysinfo_photo.h"
 #include "hwcompat.h"
+#elif defined(IPOD_NANO3G)
+#include "ipod_sysinfo_nano3g.h"
+#include "norboot-target.h"
 #else
 #include "ipod_sysinfo_6g.h"
 #include "norboot-target.h"
@@ -2690,7 +2694,7 @@ static const unsigned char *ipod_syscfg(void)
 #define IPOD_XML_RAM probed_ramsize
 #elif defined(IPOD_COLOR)
 #define IPOD_XML_RAM 0
-#elif defined(IPOD_6G)
+#elif defined(IPOD_6G) || defined(IPOD_NANO3G)
 #define IPOD_XML_RAM MEMORYSIZE
 #endif
 
@@ -2725,7 +2729,7 @@ bool usb_storage_ipod_syscfg_text(const char *tag, char *text, size_t size)
     return n > 0;
 }
 
-#if defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)
 /* The FireWire GUID, as Apple's flash makes it of "FwId" (code at 0xee2c of
    an iPod Video's flash, which has both forms): where its fourth byte is 0,
    as on the iPod photo, its first three are the GUID's low 24 bits, under
@@ -2737,7 +2741,7 @@ bool usb_storage_ipod_syscfg_text(const char *tag, char *text, size_t size)
    refused by Apple's firmware (hash58). */
 static bool ipod_guid(const unsigned char *fw, uint32_t *high, uint32_t *low)
 {
-#ifndef IPOD_6G
+#if !defined(IPOD_6G) && !defined(IPOD_NANO3G)
     if(fw[3] == 0) {
         *low = fw[0] | fw[1] << 8 | (uint32_t)fw[2] << 16;
         if(*low == 0 || *low == 0xffffff)
@@ -2765,7 +2769,7 @@ bool usb_storage_ipod_serial(char *serial)
     uint32_t high, low;
     if(!fw || !ipod_guid(fw, &high, &low))
         return false;
-#ifndef IPOD_6G
+#if !defined(IPOD_6G) && !defined(IPOD_NANO3G)
     if(fw[3] == 0)
         snprintf(serial, 17, "000000%06lX", (unsigned long)(low & 0xffffff));
     else
@@ -2774,9 +2778,9 @@ bool usb_storage_ipod_serial(char *serial)
                  (unsigned long)low);
     return true;
 }
-#endif /* IPOD_COLOR || IPOD_6G */
+#endif /* IPOD_COLOR || IPOD_6G || IPOD_NANO3G */
 
-#ifdef IPOD_6G
+#if defined(IPOD_6G) || defined(IPOD_NANO3G)
 /* What Apple's firmware describes the classic by: a GUID and a serial
    number in its SysCfg. Without them no description can be made, and the
    computer gets the plain drive (usb_fallback.h); so too while the template
@@ -2802,7 +2806,7 @@ static bool ipod_guid_text(const unsigned char *cfg, char *guid)
     uint32_t high, low;
     if(!fw)
         return false;
-#if defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)
     if(!ipod_guid(fw, &high, &low))
         return false;
 #else
@@ -2892,7 +2896,7 @@ static bool ipod_xml_is_ours(void)
     return !strncasecmp(v, guid, 16) && v[16] == '<';
 }
 
-#if defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)
 /* Whether the description read from the file ends: with white space left
    out, its last bytes are </plist>, as the installers test it */
 static bool ipod_xml_is_whole(void)
@@ -3015,11 +3019,11 @@ static void ipod_xml_add_cover_format(void)
     ipod_xml_size += len;
 }
 #endif
-#endif /* IPOD_VIDEO || IPOD_COLOR || IPOD_6G */
+#endif /* IPOD_VIDEO || IPOD_COLOR || IPOD_6G || IPOD_NANO3G */
 
 bool usb_storage_load_ipod_xml(void)
 {
-#if defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)
     /* Finder takes no iPod whose USB serial number disagrees with its
        description's GUID: without a GUID, file or not, Apple's disk mode,
        or on the classic the plain drive, which has none */

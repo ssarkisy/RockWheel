@@ -10236,7 +10236,8 @@ int tagcache_entry_count(void)
      45000   736 KB    3.1 MB
      150000  2.4 MB    9.9 MB */
 #if defined(HAVE_TC_RAMCACHE) \
-    && (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)) \
+    && (defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G) \
+        || defined(IPOD_NANO3G)) \
     && !defined(__PCTOOL__) && !defined(PLUGIN)
 #define LIBRARY_ROOMS
 /* the playlist writer's places, 8 B a song, fit the 2 MB plugin buffer */

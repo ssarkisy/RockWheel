@@ -160,8 +160,8 @@ void iap_platform_get_random(struct IAPContext* iap_ctx, void* ptr, size_t size)
 
 IAPBool iap_platform_get_ipod_serial_num(struct IAPContext* iap_ctx, struct IAPSpan* serial) {
     (void)iap_ctx;
-#if (defined(IPOD_COLOR) || defined(IPOD_6G)) && defined(USB_IPOD_IDENTITY) \
-    && !defined(BOOTLOADER)
+#if (defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)) \
+    && defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
     char serial_buf[17];
     if(usb_storage_ipod_serial(serial_buf)) {
         return iap_span_append(serial, serial_buf, strlen(serial_buf) + 1);

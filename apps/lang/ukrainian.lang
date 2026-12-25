@@ -23474,18 +23474,21 @@
     ipodcolor: "Now Playing"
     ipodvideo: "Now Playing"
     ipod6g: "Now Playing"
+    ipodnano3g: "Now Playing"
   </source>
   <dest>
     *: none
     ipodcolor: "Зараз грає"
     ipodvideo: "Зараз грає"
     ipod6g: "Зараз грає"
+    ipodnano3g: "Зараз грає"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>
@@ -24385,18 +24388,21 @@
     ipodcolor: "Shuffle Songs"
     ipodvideo: "Shuffle Songs"
     ipod6g: "Shuffle Songs"
+    ipodnano3g: "Shuffle Songs"
   </source>
   <dest>
     *: none
     ipodcolor: "Випадкові пісні"
     ipodvideo: "Випадкові пісні"
     ipod6g: "Випадкові пісні"
+    ipodnano3g: "Випадкові пісні"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>

@@ -359,8 +359,8 @@ static void usb_core_control_request_handler(struct usb_ctrlrequest* req, uint8_
  * computing the length of the descriptor
  */
 
-#if (defined(IPOD_COLOR) || defined(IPOD_6G)) && defined(USB_IPOD_IDENTITY) \
-    && !defined(BOOTLOADER)
+#if (defined(IPOD_COLOR) || defined(IPOD_6G) || defined(IPOD_NANO3G)) \
+    && defined(USB_IPOD_IDENTITY) && !defined(BOOTLOADER)
 /* the iPod photo's and the classic's serial number is all made in
    usb_storage.c */
 #define USB_SERIAL_MADE_ELSEWHERE
@@ -1211,7 +1211,7 @@ static void usb_core_do_clear_feature(int recip, int recip_nr, int feature)
     }
 }
 
-#if defined(USB_ENABLE_IAP) && defined(IPOD_6G)
+#if defined(USB_ENABLE_IAP) && (defined(IPOD_6G) || defined(IPOD_NANO3G))
 /* Apple's firmware 2.0.1 on the classic answers the IN form of 0x40 with
    these bytes, by wValue, and iTunes for Windows waits without limit for
    that data stage. usb_core_control_response() cannot answer an IN request
@@ -1268,7 +1268,7 @@ static void request_handler_device(struct usb_ctrlrequest* req, uint8_t* reqdata
             break;
         #ifdef USB_ENABLE_IAP
         case USB_REQ_APPLE_SET_AVAIL_CURRENT:
-#ifdef IPOD_6G
+#if defined(IPOD_6G) || defined(IPOD_NANO3G)
             if(req->bRequestType & USB_DIR_IN) {
                 request_handler_device_avail_current_in(req, reqdata);
                 break;

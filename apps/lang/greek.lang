@@ -22583,18 +22583,21 @@
     ipodcolor: "Now Playing"
     ipodvideo: "Now Playing"
     ipod6g: "Now Playing"
+    ipodnano3g: "Now Playing"
   </source>
   <dest>
     *: none
     ipodcolor: "Παίζει τώρα"
     ipodvideo: "Παίζει τώρα"
     ipod6g: "Παίζει τώρα"
+    ipodnano3g: "Παίζει τώρα"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>
@@ -23494,18 +23497,21 @@
     ipodcolor: "Shuffle Songs"
     ipodvideo: "Shuffle Songs"
     ipod6g: "Shuffle Songs"
+    ipodnano3g: "Shuffle Songs"
   </source>
   <dest>
     *: none
     ipodcolor: "Τυχαία"
     ipodvideo: "Τυχαία τραγούδια"
     ipod6g: "Τυχαία τραγούδια"
+    ipodnano3g: "Τυχαία τραγούδια"
   </dest>
   <voice>
     *: none
     ipodcolor: ""
     ipodvideo: ""
     ipod6g: ""
+    ipodnano3g: ""
   </voice>
 </phrase>
 <phrase>
