@@ -40,6 +40,8 @@ bool videoout_mirror_yuv420(const unsigned char *luma,
                             int x, int y, int width, int height);
 void videoout_mirror_rgb565(const void *source, int x, int y,
                             int width, int height, int stride);
+/* Auto and On take the TV's frame (115 KB) from the audio buffer: turn them
+   on with the music stopped. Off gives it back. */
 void videoout_set_mode(enum videoout_mode mode, const void *framebuffer,
                        int width, int height);
 

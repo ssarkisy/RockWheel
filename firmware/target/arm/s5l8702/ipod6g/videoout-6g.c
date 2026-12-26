@@ -24,6 +24,7 @@
 #include "lcd-s5l8702.h"
 #include "adc-target.h"
 #include "pmu-target.h"
+#include "core_alloc.h"
 #include "videoout.h"
 #include <string.h>
 
@@ -89,8 +90,10 @@ static bool svid_bus_boosted;
 static uint8_t svid_rgb5_to_8[32];
 static uint8_t svid_rgb6_to_8[64];
 static bool svid_rgb_expansion_ready;
-static uint8_t svid_output_framebuffer[SVID_PLANAR_FRAME_SIZE]
-                                       CACHEALIGN_ATTR;
+/* NULL while the output is off. The compositor reads it by DMA, so its
+ * allocation is pinned. */
+static uint8_t *svid_output_framebuffer;
+static int svid_framebuffer_handle;
 static const void *svid_policy_framebuffer;
 static int svid_policy_width;
 static int svid_policy_height;
@@ -415,7 +418,7 @@ static uint32_t svid_rgb565_to_ycbcr(uint16_t pixel)
 static void svid_copy_framebuffer_planar(const uint16_t *source,
                                          int width, int height)
 {
-    uint8_t *luma = (uint8_t *)svid_output_framebuffer;
+    uint8_t *luma = svid_output_framebuffer;
     uint8_t *cb = luma + SVID_PLANAR_Y_SIZE;
     uint8_t *cr = cb + SVID_PLANAR_C_SIZE;
 
@@ -613,7 +616,7 @@ bool videoout_lcd_clock_required(void)
 
 static void svid_commit_planar_rect(int x, int y, int width, int height)
 {
-    uint8_t *luma = (uint8_t *)svid_output_framebuffer;
+    uint8_t *luma = svid_output_framebuffer;
     uint8_t *cb = luma + SVID_PLANAR_Y_SIZE;
     uint8_t *cr = cb + SVID_PLANAR_C_SIZE;
     int first_chroma_column = x / 2;
@@ -663,7 +666,7 @@ bool videoout_mirror_yuv420(const unsigned char *source_luma,
                             int source_stride,
                             int x, int y, int width, int height)
 {
-    uint8_t *luma = (uint8_t *)svid_output_framebuffer;
+    uint8_t *luma = svid_output_framebuffer;
     uint8_t *cb = luma + SVID_PLANAR_Y_SIZE;
     uint8_t *cr = cb + SVID_PLANAR_C_SIZE;
 
@@ -697,7 +700,7 @@ static void svid_mirror_rgb565_planar_even(const uint16_t *source,
                                            int x, int y, int width,
                                            int height, int stride)
 {
-    uint8_t *luma = (uint8_t *)svid_output_framebuffer;
+    uint8_t *luma = svid_output_framebuffer;
     uint8_t *cb = luma + SVID_PLANAR_Y_SIZE;
     uint8_t *cr = cb + SVID_PLANAR_C_SIZE;
 
@@ -736,7 +739,7 @@ static void svid_mirror_rgb565_planar_even(const uint16_t *source,
 static void svid_mirror_rgb565_planar(const uint16_t *source, int x, int y,
                                       int width, int height, int stride)
 {
-    uint8_t *luma = (uint8_t *)svid_output_framebuffer;
+    uint8_t *luma = svid_output_framebuffer;
     uint8_t *cb = luma + SVID_PLANAR_Y_SIZE;
     uint8_t *cr = cb + SVID_PLANAR_C_SIZE;
 
@@ -861,12 +864,12 @@ static void svid_apply_policy(void)
      * after accessory identification has completed; PENDING must not bypass
      * the startup window and start SVID while the connector/iAP state is still
      * settling. NONE must never retain CPU/LCD clocks while undocked. */
-    bool enable =
-        (svid_mode == VIDEOOUT_AUTO &&
-         svid_accessory == VIDEOOUT_ACCESSORY_VIDEO) ||
-        (svid_mode == VIDEOOUT_ON &&
-         (svid_accessory == VIDEOOUT_ACCESSORY_VIDEO ||
-          svid_accessory == VIDEOOUT_ACCESSORY_OTHER));
+    bool enable = svid_output_framebuffer != NULL &&
+        ((svid_mode == VIDEOOUT_AUTO &&
+          svid_accessory == VIDEOOUT_ACCESSORY_VIDEO) ||
+         (svid_mode == VIDEOOUT_ON &&
+          (svid_accessory == VIDEOOUT_ACCESSORY_VIDEO ||
+           svid_accessory == VIDEOOUT_ACCESSORY_OTHER)));
 
     svid_policy_pending = false;
 
@@ -892,6 +895,29 @@ void videoout_request_accessory_identification(void)
         svid_policy_pending = true;
 }
 
+static void svid_framebuffer_alloc(void)
+{
+    if (svid_output_framebuffer != NULL)
+        return;
+
+    int handle = core_alloc(SVID_PLANAR_FRAME_SIZE + CACHEALIGN_SIZE - 1);
+    if (handle <= 0)
+        return;
+
+    core_pin(handle);
+    svid_framebuffer_handle = handle;
+    svid_output_framebuffer = CACHEALIGN_UP((uint8_t *)core_get_data(handle));
+}
+
+static void svid_framebuffer_free(void)
+{
+    if (svid_output_framebuffer == NULL)
+        return;
+
+    svid_output_framebuffer = NULL;
+    core_free(svid_framebuffer_handle);
+}
+
 void videoout_set_mode(enum videoout_mode mode,
                        const void *framebuffer,
                        int width, int height)
@@ -899,12 +925,18 @@ void videoout_set_mode(enum videoout_mode mode,
     if (mode > VIDEOOUT_ON)
         mode = VIDEOOUT_OFF;
 
+    if (mode != VIDEOOUT_OFF)
+        svid_framebuffer_alloc();
+
     svid_mode = mode;
     svid_policy_framebuffer = framebuffer;
     svid_policy_width = width;
     svid_policy_height = height;
     svid_policy_pending = true;
     svid_apply_policy();
+
+    if (mode == VIDEOOUT_OFF)
+        svid_framebuffer_free();
 }
 
 void videoout_accessory_state(enum videoout_accessory accessory)
