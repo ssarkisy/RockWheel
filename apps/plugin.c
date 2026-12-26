@@ -1087,6 +1087,10 @@ static size_t plugin_buffer_size;
 static bool plugin_running;
 /* whether the plugin running is a game, of the games' folder (plugin_load()) */
 static bool plugin_game;
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* whether it is the video player */
+static bool plugin_video;
+#endif
 
 static bool keep_screen;
 
@@ -1134,6 +1138,13 @@ bool plugin_is_game(void)
 {
     return plugin_running && plugin_game;
 }
+
+#ifdef HAVE_HW_VIDEO_AHEAD
+bool plugin_is_video(void)
+{
+    return plugin_running && plugin_video;
+}
+#endif
 
 /* Counts the times the buffer was handed out or a plugin loaded into it: one
    that keeps something in it between, as Search its names, knows by this
@@ -1354,6 +1365,9 @@ int plugin_load(const char* plugin, const void* parameter)
     const bool game = !strncmp(game_path, PLUGIN_GAMES_DIR "/",
                                sizeof(PLUGIN_GAMES_DIR "/") - 1);
     plugin_game = game;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    plugin_video = sepch && !strcmp("h264_player.rock", sepch + 1);
+#endif
 #ifdef HAVE_WHEEL_ACCELERATION
     /* A game's wheel steps with a button held too, as games expect
        (wheel_policy.h). */

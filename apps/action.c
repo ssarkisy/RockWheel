@@ -1343,7 +1343,8 @@ static bool is_action(int action)
 /* Select and Menu together open the Control Center, as the second's press,
    when neither the chord nor either one's press maps to an action there: the
    first would have acted before the second came (the keyboard, a yes/no, the
-   clock). Not in a game, nor within a long operation that looks for Menu
+   clock). Not in a game, nor over a video whose decoder has the screen, where
+   it wouldn't be seen, nor within a long operation that looks for Menu
    between its steps (asking_abort, root_menu_playlist_ready()), whose screen
    isn't there to come back to and whose settings page 2 would change; nor
    during a slide, on the Brightness slider or in the Control Center itself. */
@@ -1352,6 +1353,9 @@ static bool control_center_chord(const action_last_t *last, const action_cur_t *
     if (cur->button != (BUTTON_SELECT | BUTTON_MENU) || is_action(cur->action)
         || asking_abort || !root_menu_playlist_ready()
         || transition_active() || plugin_is_game()
+#ifdef HAVE_HW_VIDEO_AHEAD
+        || plugin_is_video()
+#endif
         || control_center_shows()
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
         || brightness_slider_shows()

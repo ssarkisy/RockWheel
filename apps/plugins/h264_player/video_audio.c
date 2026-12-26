@@ -40,6 +40,9 @@
 #include "mp4_demux.h"
 #include "video_audio.h"
 #include "video_pcm.h"
+#ifdef HAVE_HW_VIDEO_AHEAD
+#include "video_reader.h"
+#endif
 
 #include <stdint.h>
 #include <string.h>
@@ -52,6 +55,12 @@
  * and maybe another to the FAT, with pictures drawn between them, as threads
  * only switch where they wait. That is about 250 ms at the longest. */
 #define AUDIO_START_BUFFER_MS  400
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* The CPU's full clock from less than this decoded up to so much, of the
+ * ring's 1300 ms or more */
+#define AUDIO_LOW_MS           700
+#define AUDIO_HIGH_MS          1200
+#endif
 /* libm4a's sample_offset_t stores a uint32_t sample and file offset. Keep a
  * normal CODEC_SIZE of headroom after the complete Apple chunk map. */
 #define AUDIO_CHUNK_LOOKUP_ENTRY_SIZE (2u * sizeof(uint32_t))
@@ -245,6 +254,12 @@ static ssize_t audio_source_read(off_t position, void *destination,
         rb->memcpy(destination, audio_prefix + pos, copied);
         pos += copied;
     }
+#ifdef HAVE_HW_VIDEO_AHEAD
+    if (copied < size &&
+        video_reader_copy(pos - audio_prefix_size,
+                          (uint8_t *)destination + copied, size - copied))
+        return size;
+#endif
     if (copied < size)
     {
         if (rb->lseek(audio_fd, pos - audio_prefix_size, SEEK_SET) !=
@@ -364,6 +379,14 @@ static ssize_t audio_packets_read(off_t position, void *destination,
             copied += n;
             continue;
         }
+#ifdef HAVE_HW_VIDEO_AHEAD
+        n = MIN(size - copied, (size_t)(p[1].start - pos));
+        if (video_reader_copy(offset, (uint8_t *)destination + copied, n))
+        {
+            copied += n;
+            continue;
+        }
+#endif
         if (rb->lseek(audio_fd, offset, SEEK_SET) != offset)
             return -1;
         n = rb->read(audio_fd, (uint8_t *)destination + copied,
@@ -608,12 +631,56 @@ static void audio_configure(int setting, intptr_t value)
     }
 }
 
+/* The codec thread's own part of the CPU's boost; elsewhere the player keeps
+ * it boosted */
+static void audio_boost(bool on)
+{
+#if defined(HAVE_HW_VIDEO_AHEAD) && defined(HAVE_SCHEDULER_BOOSTCTRL)
+    if (on)
+        rb->trigger_cpu_boost();
+    else
+        rb->cancel_cpu_boost();
+#else
+    (void)on;
+#endif
+}
+
+/* Paused, or the ring full */
+static FORCE_INLINE void audio_rest(void)
+{
+    audio_boost(false);
+    rb->sleep(1);
+}
+
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* Between the frames: the pictures' thread, of the interface's priority, has
+ * its turns as long as the ring is far from empty, and the CPU runs slow while
+ * it is well filled. */
+static void audio_pace(void)
+{
+    const uint32_t ms = (uint64_t)video_pcm_buffered_samples() * 1000 /
+                        audio_sample_rate;
+
+    if (ms < AUDIO_LOW_MS)
+        audio_boost(true);
+    else if (ms > AUDIO_HIGH_MS)
+        audio_boost(false);
+#ifdef HAVE_PRIORITY_SCHEDULING
+    rb->thread_set_priority(rb->thread_self(), ms < AUDIO_START_BUFFER_MS ?
+                            PRIORITY_PLAYBACK - 4 : PRIORITY_USER_INTERFACE);
+#endif
+}
+#endif
+
 static long audio_get_command(intptr_t *parameter)
 {
     long action;
 
     while (audio_paused && audio_action == CODEC_ACTION_NULL)
-        rb->sleep(1);
+        audio_rest();
+#ifdef HAVE_HW_VIDEO_AHEAD
+    audio_pace();
+#endif
     rb->yield();
     action = audio_action;
     if (action == CODEC_ACTION_SEEK_TIME)
@@ -661,7 +728,7 @@ static int audio_ring_write(const int16_t *pcm, int frames)
     if (!written)
     {
         audio_is_ready = true;
-        rb->sleep(1);
+        audio_rest();
     }
     return written;
 }
@@ -674,7 +741,7 @@ static void audio_write_silence(uint64_t frames)
     while (frames && audio_action != CODEC_ACTION_HALT)
     {
         while (audio_paused && audio_action != CODEC_ACTION_HALT)
-            rb->sleep(1);
+            audio_rest();
         if (audio_action == CODEC_ACTION_HALT)
             break;
         frames -= audio_ring_write(audio_pcm, MIN(frames, AUDIO_PCM_FRAMES));
@@ -735,7 +802,7 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
         int i;
 
         while (audio_paused && audio_action != CODEC_ACTION_HALT)
-            rb->sleep(1);
+            audio_rest();
         if (audio_action == CODEC_ACTION_HALT)
             break;
 
@@ -765,7 +832,7 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
         while (written < frames && audio_action != CODEC_ACTION_HALT)
         {
             while (audio_paused && audio_action != CODEC_ACTION_HALT)
-                rb->sleep(1);
+                audio_rest();
             written += audio_ring_write(audio_pcm + written * 2,
                                         frames - written);
         }
@@ -853,6 +920,7 @@ static void audio_codec_worker(void)
     int old_priority = rb->thread_set_priority(rb->thread_self(),
                                             PRIORITY_PLAYBACK - 4);
 #endif
+    audio_boost(true);
 
     /* Silence up to the first decoded frame after a seek near the start,
      * and before an audio track that starts after the movie timeline */
@@ -872,6 +940,7 @@ static void audio_codec_worker(void)
     if (audio_opus && status < 0 && video_ci.curpos >= audio_file_size)
         status = 0;
     rb->codec_close();
+    audio_boost(false);
 #ifdef HAVE_PRIORITY_SCHEDULING
     rb->thread_set_priority(rb->thread_self(), old_priority);
 #endif

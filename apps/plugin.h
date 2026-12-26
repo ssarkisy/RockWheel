@@ -1404,6 +1404,11 @@ bool plugin_holds_memory(void);
    buttons are its own, Select and Menu together too (the Control Center,
    action.c). */
 bool plugin_is_game(void);
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* True while the video player runs: the decoder has the screen, and nothing
+   the core draws is seen. */
+bool plugin_is_video(void);
+#endif
 /* The next plugin_load() leaves the screen as it is until the plugin draws its
    own: for a plugin opened at once after Now Playing, which is still on the
    screen while the screen drawn since is unshown (cover_flow_screen()). */

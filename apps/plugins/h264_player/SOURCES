@@ -1,6 +1,10 @@
 mp4_demux.c
 mkv_demux.c
+#ifdef HAVE_HW_VIDEO_AHEAD
+video_reader.c
+#else
 video_frame.c
+#endif
 video_audio.c
 video_pcm.c
 video_playback.c

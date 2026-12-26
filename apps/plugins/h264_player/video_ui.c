@@ -26,7 +26,13 @@
 #include "video_ui.h"
 
 #define STRIP_TICKS     (HZ * 4)
-#define STRIP_ROWS      48          /* at most; even, as all of its places */
+/* At most; even, as all of its places */
+#ifdef HAVE_HW_VIDEO_AHEAD
+#define STRIP_ROWS      34          /* what the iPod Video's decoder has room
+                                       for */
+#else
+#define STRIP_ROWS      48
+#endif
 #define SIDE            10          /* pixels beside what it shows */
 #define GAP             8
 #define ICON_W          9
@@ -65,9 +71,13 @@ static struct
     long until;
     int rows;
     struct strip_look drawn, rendered;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    fb_data pixels[SCREEN_W * STRIP_ROWS] __attribute__((aligned(4)));
+#else
     bool covers;        /* the planes have it, under what under[] keeps */
     fb_data pixels[SCREEN_W * STRIP_ROWS];
     uint8_t under[SCREEN_W * STRIP_ROWS * 3 / 2];
+#endif
     struct frame_buffer_t fb;
 } strip;
 
@@ -435,6 +445,7 @@ static void strip_render(const struct strip_look *look)
     rb->lcd_set_viewport(last);
 }
 
+#ifndef HAVE_HW_VIDEO_AHEAD
 /* The strip's rows of a plane between the screen and what it covers */
 static void under_copy(uint8_t *const planes[3], bool back)
 {
@@ -482,6 +493,7 @@ void video_ui_draw(uint8_t *const planes[3], bool fresh,
                      ? 128 : 96 + (*c >> 2);
     }
 }
+#endif
 
 const fb_data *video_ui_strip(const struct video_view *view, int *rows)
 {

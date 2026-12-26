@@ -52,6 +52,9 @@
 #include "lib/helper.h"
 #include "video_frame.h"
 #include "mkv_demux.h"
+#ifdef HAVE_HW_VIDEO_AHEAD
+#include "video_reader.h"
+#endif
 
 #include <stdint.h>
 #include <stdio.h>
@@ -80,6 +83,25 @@
  * pictures that did */
 #define VIDEO_TRIES_FIRST        3
 #define VIDEO_TRIES              10
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* The decoder is given samples up to so far ahead of the clock, and so many
+ * at most between two looks at the keys */
+#define VIDEO_AHEAD_MS           2000u
+#define VIDEO_GIVE_AT_ONCE       4
+/* The clock's wait for the first picture; with the decoder's start before it */
+#define VIDEO_WAIT_TICKS         HZ
+#define VIDEO_START_WAIT_TICKS   (3 * HZ)
+/* A picture that isn't a key one is gone back to if it takes no longer */
+#define VIDEO_EXACT_US           2000000u
+/* The last picture isn't waited for beyond this past the end */
+#define VIDEO_OVERDUE_MS         1000u
+/* The decoder is started again after it stopped so many times in a video */
+#define VIDEO_STARTS             3
+/* The same key picture is given so many times more to one that made nothing of
+ * it, before the next */
+#define VIDEO_SAME_KEY           2
+#define VIDEO_TROUBLES           4      /* told in health.log, a video */
+#endif
 #define VIDEO_RESUME_MAGIC       0x48323634u
 #define VIDEO_RESUME_FILE        PLUGIN_APPS_DATA_DIR \
                                  "/h264-resume-%08lx.dat"
@@ -105,6 +127,7 @@ struct video_timing
     uint64_t ticks;
 };
 
+#ifndef HAVE_HW_VIDEO_AHEAD
 /* Read ahead into the existing packet allocation. The decoder copies inputs
  * to its aligned, guarded DMA staging area before this cache can be reused.
  * The buffer holds the file from offset, count bytes; used is the end of the
@@ -114,6 +137,7 @@ struct video_read_cache
     uint8_t *buffer;
     uint32_t capacity, file_size, offset, count, used;
 };
+#endif
 
 /* What the player goes on to after a picture */
 enum video_next
@@ -124,6 +148,25 @@ enum video_next
     VIDEO_USB,
     VIDEO_FAILED,
 };
+
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* What the pictures begin anew for, counted for health.log */
+enum video_run
+{
+    VIDEO_RUN_START,
+    VIDEO_RUN_SEEK,
+    VIDEO_RUN_RETURN,           /* the decoder had lost all, or stopped */
+    VIDEO_RUNS
+};
+
+struct video_run_count
+{
+    unsigned began;
+    unsigned again[VIDEO_SAME_KEY]; /* a second try at the key picture, ... */
+    unsigned skipped;               /* on to the next one */
+    uint32_t longest_us;            /* from the order to the first picture */
+};
+#endif
 
 /* The video being played */
 static struct video_play
@@ -137,15 +180,22 @@ static struct video_play
     /* of the buffer lent */
     uint8_t *decoder_buffer;
     size_t decoder_size;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    uint8_t *ring;              /* the reader's */
+    size_t ring_size;
+#else
     uint8_t *scaled;            /* the picture on the screen, planar 4:2:0 */
+#endif
     void *audio_workspace;
     size_t audio_workspace_size;
     void *pcm_buffer;
 
     const struct hw_video_decoder_api *vdec;
     struct hw_video_decoder *decoder;   /* NULL also while the iPod sleeps */
+#ifndef HAVE_HW_VIDEO_AHEAD
     int fd;
     struct video_read_cache cache;
+#endif
     struct mp4v_sample_cursor cursor;
 
     bool has_screen;            /* else the screen it was opened from shows */
@@ -162,17 +212,49 @@ static struct video_play
 
     uint32_t sample;            /* the next to decode */
     struct video_timing timing; /* its time */
+#ifdef HAVE_HW_VIDEO_AHEAD
+    uint32_t next_key;          /* the first key picture after it */
+    uint32_t first_sample;      /* the first given since the last start */
+    uint32_t from_ms;           /* pictures before it aren't shown */
+    uint32_t last_sample;       /* the one due by the clock: the place */
+    struct video_timing last_timing;
+#else
     uint32_t last_sample;       /* the last decoded: the place */
+#endif
     uint32_t good_sample;       /* the last that gave a picture, 0 for none:
                                  * the place within damage, which can be too
                                  * long to get past from its middle */
+#ifndef HAVE_HW_VIDEO_AHEAD
     uint32_t lead;              /* samples decoded ahead of output */
     uint32_t pts_ring[VIDEO_PTS_RING];
+#endif
     int failures;               /* pictures that didn't decode, in a row */
+#ifdef HAVE_HW_VIDEO_AHEAD
+    enum video_stop
+    {
+        VIDEO_NO_STOP,
+        VIDEO_CUT,              /* the file ends before the sample */
+        VIDEO_UNREAD,
+        VIDEO_DAMAGED,          /* the decoder doesn't take it */
+    } stop;                     /* why sample can't be given */
+    bool waits;                 /* the clock stands until pictures and sound
+                                 * are ready, */
+    long waits_until;           /* but for the pictures no longer than this */
+    bool slept;                 /* the decoder lost all with the screen */
+    bool strip_owed;            /* it is to be told the strip again */
+    int starts;                 /* of the decoder, as it had stopped */
+    int same_key;               /* starts with the same one, in a row */
+    int troubles;               /* told in health.log */
+    enum video_run run;         /* the last, */
+    struct video_run_count runs[VIDEO_RUNS];    /* and all of them */
+#endif
 
     bool have_frame;            /* one is shown since the start or a seek */
     bool have_picture;          /* scaled holds one */
-    uint32_t displayed_ms, displayed_end_ms, last_present_clock_ms;
+    uint32_t displayed_ms;
+#ifndef HAVE_HW_VIDEO_AHEAD
+    uint32_t displayed_end_ms, last_present_clock_ms;
+#endif
     long drawn_tick;
 } play;
 
@@ -182,6 +264,7 @@ static int vcodec;
 #define vcodec VIDEO_H264
 #endif
 
+#ifndef HAVE_HW_VIDEO_AHEAD
 static const uint8_t *video_read_packet(struct video_read_cache *cache,
                                        int fd, uint32_t offset, uint32_t size)
 {
@@ -263,6 +346,7 @@ static bool video_schedule_drop(uint32_t end_ms, uint32_t clock_ms,
     return have_frame && !last_frame && clock_ms >= end_ms &&
            clock_ms >= last_present_ms && clock_ms - last_present_ms < 250;
 }
+#endif /* !HAVE_HW_VIDEO_AHEAD */
 
 static void *video_pool_take(struct video_pool *pool, size_t size,
                              size_t alignment)
@@ -625,10 +709,55 @@ static void video_clock_set(struct video_play *p, uint32_t ms)
     p->start_tick = *rb->current_tick - (long)((uint64_t)ms * HZ / 1000u);
 }
 
+#ifdef HAVE_HW_VIDEO_AHEAD
+static void video_note_trouble(struct video_play *p)
+{
+    char text[224];
+
+    if (p->troubles < VIDEO_TROUBLES &&
+        p->vdec->trouble(p->decoder, text, sizeof(text)))
+    {
+        p->troubles++;
+        rb->health_note("video at %lu ms: %s",
+                        (unsigned long)p->displayed_ms, text);
+    }
+}
+
+static void video_run_begins(struct video_play *p, enum video_run run)
+{
+    p->run = run;
+    p->runs[run].began++;
+}
+
+static void video_note_runs(const struct video_play *p)
+{
+    static const char *const names[VIDEO_RUNS] = { "start", "seek", "return" };
+    char text[128];
+    size_t len = 0;
+
+    if (p->runs[VIDEO_RUN_START].began == 0)
+        return;
+    for (int i = 0; i < VIDEO_RUNS && len < sizeof(text); i++)
+    {
+        const struct video_run_count *const c = &p->runs[i];
+        len += rb->snprintf(text + len, sizeof(text) - len,
+                            ", %s %u/%u/%u/%u %lu ms", names[i], c->began,
+                            c->again[0], c->again[1], c->skipped,
+                            (unsigned long)c->longest_us / 1000);
+    }
+    rb->health_note("video %dx%d, %lu s: begun/2nd try/3rd/skipped, longest%s",
+                    (int)p->demux.width, (int)p->demux.height,
+                    (unsigned long)p->duration_ms / 1000, text);
+}
+#endif
+
 static void video_decoder_close(struct video_play *p)
 {
     if (p->decoder == NULL)
         return;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    video_note_trouble(p);
+#endif
 #ifdef HAVE_HW_VIDEO_DISPLAY
     /* the last picture's transfer reads a decoder frame store */
     rb->hw_video_display->finish();
@@ -651,8 +780,13 @@ static void video_close(void *unused)
     if (p->have_audio)
         video_audio_stop();
     p->have_audio = false;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    video_note_runs(p);
+    video_reader_stop();
+#else
     if (p->fd >= 0)
         rb->close(p->fd);
+#endif
 #ifdef HAVE_HW_VIDEO_DISPLAY
     if (rb->hw_video_display->set_overlay)
         rb->hw_video_display->set_overlay(NULL, 0, 0);
@@ -733,9 +867,11 @@ static bool video_load_tables(struct video_play *p, void *buffer, size_t size)
     p->decoder_size = p->vdec->buf_size((demux->width + 15) & ~15,
                                         (demux->height + 15) & ~15);
     p->decoder_buffer = video_pool_take(&pool, p->decoder_size, 4096);
+#ifndef HAVE_HW_VIDEO_AHEAD
     p->cache.buffer = video_pool_take(&pool, VIDEO_READ_BUFFER, 32);
     p->cache.capacity = VIDEO_READ_BUFFER;
     p->scaled = video_pool_take(&pool, VIDEO_OUTPUT_BUFFER, 32);
+#endif
     p->audio_workspace_size = audio ? video_audio_workspace_size(demux) : 0;
     if (p->audio_workspace_size > 0)
     {
@@ -745,8 +881,17 @@ static bool video_load_tables(struct video_play *p, void *buffer, size_t size)
     }
     uint8_t *prefix = prefix_size > 0 ?
         video_pool_take(&pool, prefix_size, 32) : NULL;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    p->ring = video_pool_take(&pool, VIDEO_READER_MIN, 32);
+    p->ring_size = p->ring ? pool.end - p->ring : 0;
+#endif
     if (!sizes || !offsets || !stsc || !stts || (syncs > 0 && !sync) ||
-        !p->decoder_buffer || !p->cache.buffer || !p->scaled ||
+        !p->decoder_buffer ||
+#ifdef HAVE_HW_VIDEO_AHEAD
+        !p->ring ||
+#else
+        !p->cache.buffer || !p->scaled ||
+#endif
         (prefix_size > 0 && !prefix) ||
         (audio && (!p->audio_workspace || !p->pcm_buffer)))
         return false;
@@ -760,7 +905,9 @@ static bool video_load_tables(struct video_play *p, void *buffer, size_t size)
                         prefix, prefix_size);
     if (parsed < 0 || !video_tables_sane(demux) || !video_stsc_sane(demux))
         return false;
+#ifndef HAVE_HW_VIDEO_AHEAD
     p->cache.file_size = demux->file_size;
+#endif
     p->duration_ms = video_duration_ms(demux);
     /* the track's display size gives the shape of anamorphic video */
     if (demux->display_width && demux->display_height &&
@@ -773,6 +920,79 @@ static bool video_load_tables(struct video_play *p, void *buffer, size_t size)
     return true;
 }
 
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* The file is read from there on */
+static void video_read_from(struct video_play *p, uint32_t sample)
+{
+    uint32_t offset, size;
+
+    if (mp4v_get_sample_cached(&p->demux, &p->cursor, sample,
+                               &offset, &size) == 0)
+        video_reader_seek(offset);
+}
+
+/* The decoder for pictures from sample on, a key one, those before from_ms
+ * not to be shown. With the screen asleep it doesn't run; it is started again
+ * when the screen is back. False if it can't be opened. */
+static bool video_decoder_from(struct video_play *p, uint32_t sample,
+                               uint32_t from_ms)
+{
+    const struct mp4v_demux_res *demux = &p->demux;
+
+    video_timing_for_sample(demux, sample, &p->timing);
+    p->sample = p->first_sample = p->next_key = sample;
+    p->from_ms = from_ms;
+    p->have_frame = false;
+    p->stop = VIDEO_NO_STOP;
+    p->strip_owed = true;
+    video_read_from(p, sample);
+    p->waits_until = *rb->current_tick + (p->slept || p->decoder == NULL ?
+                                          VIDEO_START_WAIT_TICKS :
+                                          VIDEO_WAIT_TICKS);
+    if (p->decoder != NULL)
+    {
+        video_note_trouble(p);
+        p->slept = p->vdec->restart(p->decoder) > 0;
+        return true;
+    }
+    p->decoder = p->vdec->open(p->decoder_buffer, p->decoder_size,
+                               (demux->width + 15) & ~15,
+                               (demux->height + 15) & ~15);
+    return p->decoder != NULL &&
+           p->vdec->configure(p->decoder, demux->codecdata,
+                              demux->codecdata_len) >= 0;
+}
+
+/* Everything anew: the decoder from sample on, a key picture, the sound and
+ * the clock from from_ms on, not before the sample. The clock stands until
+ * there is a picture; the one on the screen stays until then. */
+static bool video_restart_at(struct video_play *p, uint32_t sample,
+                             uint32_t from_ms)
+{
+    video_timing_for_sample(&p->demux, sample, &p->last_timing);
+    p->last_sample = sample;
+    p->displayed_ms = MAX(from_ms, video_pts_ms(&p->demux, &p->last_timing));
+    p->waits = true;
+    video_reader_first();
+    if (!video_decoder_from(p, sample, p->displayed_ms))
+        return false;
+    if (p->have_audio)
+    {
+        /* also after the sound had ended */
+        video_audio_seek(p->displayed_ms);
+        p->audio_master = true;
+    }
+    video_clock_set(p, p->displayed_ms);
+    p->pause_started = *rb->current_tick;
+    return true;
+}
+
+static bool video_restart(struct video_play *p, uint32_t sample)
+{
+    p->same_key = 0;
+    return video_restart_at(p, sample, 0);
+}
+#else
 /* Everything from sample on anew, a key picture: the decoder, the sound and
  * the clock. The picture on the screen stays until the next. */
 static bool video_restart(struct video_play *p, uint32_t sample)
@@ -803,6 +1023,7 @@ static bool video_restart(struct video_play *p, uint32_t sample)
     p->pause_started = *rb->current_tick;
     return true;
 }
+#endif /* HAVE_HW_VIDEO_AHEAD */
 
 static bool video_seek(struct video_play *p, uint32_t target_ms)
 {
@@ -816,6 +1037,9 @@ static bool video_seek(struct video_play *p, uint32_t target_ms)
         if (next < p->demux.num_samples)
             sample = next;
     }
+#ifdef HAVE_HW_VIDEO_AHEAD
+    video_run_begins(p, VIDEO_RUN_SEEK);
+#endif
     return video_restart(p, sample);
 }
 
@@ -844,9 +1068,15 @@ static int video_start(struct video_play *p, void *buffer, size_t size)
     video_screen_black();
     if (!video_load_tables(p, buffer, size))
         return LANG_VIDEO_UNPLAYABLE;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    if (!video_reader_start(p->path, p->demux.file_size, p->ring,
+                            p->ring_size))
+        return LANG_VIDEO_UNPLAYABLE;
+#else
     p->fd = rb->open(p->path, O_RDONLY);
     if (p->fd < 0)
         return LANG_VIDEO_UNPLAYABLE;
+#endif
     rb->pcmbuf_fade(false, true);
     rb->sound_set(SOUND_VOLUME, rb->global_status->volume);
     video_start_audio(p);
@@ -854,6 +1084,9 @@ static int video_start(struct video_play *p, void *buffer, size_t size)
     uint32_t sample = video_resume_load(p->path, p->demux.num_samples);
     while (sample > 0 && !mp4v_is_keyframe(&p->demux, sample))
         sample--;
+#ifdef HAVE_HW_VIDEO_AHEAD
+    video_run_begins(p, VIDEO_RUN_START);
+#endif
     if (!video_restart(p, sample))
         return LANG_VIDEO_UNPLAYABLE;
     p->started = true;
@@ -894,6 +1127,22 @@ static void video_display_hardware(const struct video_play *p,
 }
 #endif
 
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* The strip as it is now over the picture. The decoder shows the pictures
+ * itself: fresh is always false. */
+static void video_show(struct video_play *p, bool fresh)
+{
+    const struct video_view view = video_view(p);
+    int rows = 0;
+    const fb_data *strip = video_ui_strip(&view, &rows);
+
+    (void)fresh;
+    p->strip_owed = p->vdec->set_overlay(p->decoder, strip,
+                                         strip ? SCREEN_H - rows : 0,
+                                         rows) < 0;
+    p->drawn_tick = *rb->current_tick;
+}
+#else
 /* The picture on the screen with the strip as it is now; fresh: the decoder's
  * last one, else the one shown before. */
 static void video_show(struct video_play *p, bool fresh)
@@ -932,6 +1181,7 @@ static void video_show(struct video_play *p, bool fresh)
     p->have_picture = true;
     p->drawn_tick = *rb->current_tick;
 }
+#endif /* HAVE_HW_VIDEO_AHEAD */
 
 static void video_hold(struct video_play *p, bool pause)
 {
@@ -976,6 +1226,56 @@ static void video_pause_dark(struct video_play *p)
     video_place_save(p);
 }
 
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* The pictures again from the place, the decoder having lost all or made
+ * nothing of the key one. Paused, or before the first picture: the place's own
+ * if it is there soon, else from the key one before it. While it plays they
+ * join the sound, which goes on: with the pictures it has passed by the time
+ * they are decoded left out, or from the next key one if that is sooner. */
+static bool video_begin_again(struct video_play *p)
+{
+    const struct mp4v_demux_res *demux = &p->demux;
+    const uint32_t place = p->last_sample;
+    const uint32_t next = video_next_keyframe(demux, place);
+    const uint32_t frame_us = MAX((uint64_t)p->duration_ms * 1000 /
+                                  demux->num_samples, 1);
+    const uint32_t pace_us = p->vdec->pace_us(p->decoder);
+    const uint32_t spare_us = frame_us > pace_us ? frame_us - pace_us : 0;
+    struct video_timing timing;
+    uint32_t key = place;
+
+    while (key > 0 && !mp4v_is_keyframe(demux, key))
+        key--;
+    const uint64_t way_us = (uint64_t)(place - key) * pace_us;
+    if (p->paused || p->waits)
+        return video_restart_at(p, key, way_us <= VIDEO_EXACT_US ?
+                                        p->displayed_ms : 0);
+
+    /* started before the clock is read: that takes a while */
+    if (!video_decoder_from(p, key, 0))
+        return false;
+    p->from_ms = video_clock_ms(p) +
+                 way_us * frame_us / MAX(spare_us, frame_us / 4) / 1000;
+    if (next >= demux->num_samples)
+        return true;
+    video_timing_for_sample(demux, next, &timing);
+    if (video_pts_ms(demux, &timing) <= p->from_ms)
+    {
+        p->timing = timing;
+        p->sample = p->first_sample = p->next_key = next;
+        p->from_ms = 0;
+    }
+    return true;
+}
+
+static bool video_bring_back(struct video_play *p)
+{
+    video_run_begins(p, VIDEO_RUN_RETURN);
+    p->same_key = 0;
+    return video_begin_again(p);
+}
+#endif
+
 /* Does what a key or an event asked for. *moved: the video goes on from
  * another place, or from a decoder opened anew. */
 static enum video_next video_act(struct video_play *p,
@@ -988,12 +1288,18 @@ static enum video_next video_act(struct video_play *p,
         case VIDEO_ACTION_NONE:
             break;
         case VIDEO_ACTION_PLAY:
+#ifdef HAVE_HW_VIDEO_AHEAD
+            /* the sound waits for the picture's return */
+            if (p->slept && !video_bring_back(p))
+                return VIDEO_FAILED;
+#else
             if (p->decoder == NULL)
             {
                 if (!video_seek(p, p->displayed_ms))
                     return VIDEO_FAILED;
                 *moved = true;
             }
+#endif
             video_set_paused(p, false);
             break;
         case VIDEO_ACTION_PAUSE:
@@ -1008,9 +1314,11 @@ static enum video_next video_act(struct video_play *p,
             video_set_paused(p, !request->play);
             break;
         case VIDEO_ACTION_SLEEP:
-            /* the decoder's clocks off for the sleep: opened again after it */
             video_pause_dark(p);
+#ifndef HAVE_HW_VIDEO_AHEAD
+            /* its clocks off for the sleep: opened again after it */
             video_decoder_close(p);
+#endif
             rb->default_event_handler(SYS_SLEEP_FLUSH);
             break;
         case VIDEO_ACTION_LEAVE:
@@ -1060,6 +1368,19 @@ static void video_housekeep(struct video_play *p, bool key)
 
 /** The playing **/
 
+/* The sound over, or not to be decoded: the video goes on by the tick. The
+ * audio service stays for a seek back. */
+static void video_sound_over(struct video_play *p, uint32_t clock_ms)
+{
+    if (!p->audio_master ||
+        (!video_audio_failed() &&
+         (video_audio_is_active() || !video_pcm_empty())))
+        return;
+    p->audio_master = false;
+    video_clock_set(p, clock_ms);
+}
+
+#ifndef HAVE_HW_VIDEO_AHEAD
 /* A picture on its way: decoded ahead of its time, shown at it. The decoder
  * may hold p->lead of them for reordering: what a decode puts out is then an
  * earlier sample's. At the end those held are drained, then the last one
@@ -1138,15 +1459,7 @@ static bool video_picture_due(struct video_play *p,
      * already due goes on the screen before it. */
     if (p->have_audio && video_audio_ready() && (p->have_frame || !due))
         video_pcm_release();
-    if (p->audio_master &&
-        (video_audio_failed() ||
-         (!video_audio_is_active() && video_pcm_empty())))
-    {
-        /* over, or not to be decoded: the video goes on by the tick. The
-         * audio service stays for a seek back. */
-        p->audio_master = false;
-        video_clock_set(p, clock_ms);
-    }
+    video_sound_over(p, clock_ms);
     if (due)
         return true;
     /* Sleep whole ticks, but yield within the last one so that the picture is
@@ -1157,6 +1470,8 @@ static bool video_picture_due(struct video_play *p,
         rb->sleep(1);
     return false;
 }
+
+#endif /* !HAVE_HW_VIDEO_AHEAD */
 
 /* A picture that doesn't decode: on to the next key picture, a few times. */
 static enum video_next video_skip_damage(struct video_play *p)
@@ -1170,6 +1485,7 @@ static enum video_next video_skip_damage(struct video_play *p)
     return video_restart(p, next) ? VIDEO_GO_ON : VIDEO_FAILED;
 }
 
+#ifndef HAVE_HW_VIDEO_AHEAD
 /* Shows the picture decoded, if it isn't too late, and goes to the next. */
 static void video_picture_end(struct video_play *p,
                               const struct video_picture *f)
@@ -1250,6 +1566,199 @@ static enum video_next video_play_picture(struct video_play *p)
     return VIDEO_GO_ON;
 }
 
+#else /* HAVE_HW_VIDEO_AHEAD */
+
+/* The samples from p->sample on for the decoder, as many as it takes */
+static void video_give(struct video_play *p)
+{
+    const struct mp4v_demux_res *demux = &p->demux;
+
+    for (int i = 0; i < VIDEO_GIVE_AT_ONCE; i++)
+    {
+        const uint32_t ms = video_pts_ms(demux, &p->timing);
+        uint32_t offset, size;
+        bool failed;
+        unsigned flags = 0;
+
+        if (p->stop != VIDEO_NO_STOP || p->sample >= demux->num_samples ||
+            ms > p->displayed_ms + VIDEO_AHEAD_MS)
+            return;
+        if (mp4v_get_sample_cached(demux, &p->cursor, p->sample,
+                                   &offset, &size) < 0)
+        {
+            p->stop = VIDEO_CUT;
+            return;
+        }
+        const uint8_t *packet = video_reader_packet(offset, size, &failed);
+        if (packet == NULL)
+        {
+            if (failed)
+                p->stop = VIDEO_UNREAD;
+            return;
+        }
+        if (p->sample == p->next_key)
+            flags |= HW_VIDEO_KEY;
+        if (p->sample + 1 == demux->num_samples)
+            flags |= HW_VIDEO_LAST;
+        else if (ms < p->from_ms)
+            flags |= HW_VIDEO_HIDE;
+        const int got = p->vdec->queue(p->decoder, packet, size,
+                                       demux->nalu_len_size,
+                                       (int64_t)demux->start_ms * 1000 +
+                                       p->timing.ticks * 1000000u /
+                                       demux->timescale, flags);
+        if (got > 0)
+            return;
+        if (got < 0)
+        {
+            p->stop = VIDEO_DAMAGED;
+            return;
+        }
+        if (p->sample == p->next_key)
+            p->next_key = video_next_keyframe(demux, p->sample);
+        p->sample++;
+        video_timing_advance(demux, &p->timing);
+    }
+}
+
+/* The clock, and the place by it. It stands with the pause, and while there
+ * is a wait for the first picture. */
+static uint32_t video_follow_clock(struct video_play *p)
+{
+    const struct mp4v_demux_res *demux = &p->demux;
+    struct video_timing next;
+
+    if (!p->audio_master && (p->paused || p->waits))
+    {
+        video_clock_set(p, p->displayed_ms);
+        p->pause_started = *rb->current_tick;
+    }
+    const uint32_t clock_ms = video_clock_ms(p);
+    video_sound_over(p, clock_ms);
+    p->displayed_ms = MIN(clock_ms, p->duration_ms);
+    while (p->last_sample + 1 < demux->num_samples)
+    {
+        next = p->last_timing;
+        video_timing_advance(demux, &next);
+        if (video_pts_ms(demux, &next) > clock_ms)
+            break;
+        p->last_timing = next;
+        p->last_sample++;
+    }
+    return clock_ms;
+}
+
+/* What the decoder says of the pictures given */
+static enum video_next video_pictures(struct video_play *p,
+                                      enum hw_video_state state)
+{
+    switch (state)
+    {
+        case HW_VIDEO_WAITS:
+            break;
+        case HW_VIDEO_SHOWS:
+        case HW_VIDEO_READY:
+        case HW_VIDEO_OVER:
+            if (!p->have_frame)
+                p->runs[p->run].longest_us =
+                    MAX(p->runs[p->run].longest_us,
+                        p->vdec->first_us(p->decoder));
+            p->have_frame = p->have_picture = true;
+            p->failures = p->same_key = 0;
+            p->good_sample = p->last_sample;
+            break;
+        case HW_VIDEO_DAMAGED:
+            if (p->same_key < VIDEO_SAME_KEY)
+            {
+                p->runs[p->run].again[p->same_key++]++;
+                return video_begin_again(p) ? VIDEO_GO_ON : VIDEO_FAILED;
+            }
+            p->runs[p->run].skipped++;
+            p->sample = p->last_sample;
+            return video_skip_damage(p);
+        case HW_VIDEO_LOST:
+            return video_bring_back(p) ? VIDEO_GO_ON : VIDEO_FAILED;
+        case HW_VIDEO_OFF:
+            /* the sound can play on, with Hold: the file is read for it */
+            p->slept = true;
+            if (!p->paused)
+                video_read_from(p, p->last_sample);
+            break;
+        case HW_VIDEO_FAILED:
+            rb->health_note("video decoder: stopped at %lu ms",
+                            (unsigned long)p->displayed_ms);
+            if (++p->starts > VIDEO_STARTS || !video_bring_back(p))
+                return VIDEO_FAILED;
+            return VIDEO_GO_ON;
+    }
+    if (p->waits && !p->paused &&
+        (!p->have_audio || video_audio_ready()) &&
+        (state == HW_VIDEO_READY || state == HW_VIDEO_OVER ||
+         !TIME_BEFORE(*rb->current_tick, p->waits_until)))
+    {
+        p->waits = false;
+        if (p->have_audio)
+            video_pcm_release();
+        video_reader_all();
+    }
+    return VIDEO_GO_ON;
+}
+
+/* The sample that can't be given is due, those before it seen */
+static enum video_next video_stopped(struct video_play *p)
+{
+    if (p->sample > p->first_sample &&
+        p->displayed_ms < video_pts_ms(&p->demux, &p->timing))
+        return VIDEO_GO_ON;
+    switch (p->stop)
+    {
+        case VIDEO_CUT:
+            return p->have_picture ? VIDEO_ENDED : VIDEO_FAILED;
+        case VIDEO_UNREAD:
+            return VIDEO_FAILED;
+        case VIDEO_DAMAGED:
+            return video_skip_damage(p);
+        default:
+            return VIDEO_GO_ON;
+    }
+}
+
+/* A tick of the playing. The decoder shows the pictures by the clock: what is
+ * left is to keep it supplied, and to do what the keys ask for. */
+static enum video_next video_play_tick(struct video_play *p)
+{
+    /* nothing is on its way to the screen */
+    const bool still = p->slept || (p->paused && p->have_frame);
+    const struct video_view view = video_view(p);
+    struct video_request request;
+    enum video_next next;
+    bool moved;
+
+    video_ui_read(&view, still ? HZ / 10 : 1, video_close, &request);
+    next = video_act(p, &request, &moved);
+    if (next != VIDEO_GO_ON)
+        return next;
+    video_housekeep(p, request.key);
+
+    const uint32_t clock_ms = video_follow_clock(p);
+    if (!p->slept)
+        video_give(p);
+    const enum hw_video_state state =
+        p->vdec->tick(p->decoder, (int64_t)clock_ms * 1000,
+                      p->paused || p->waits);
+    next = video_pictures(p, state);
+    if (next == VIDEO_GO_ON)
+        next = video_stopped(p);
+    if (next == VIDEO_GO_ON && p->strip_owed && !p->slept)
+        video_show(p, false);
+    video_boost(p, p->waits && !p->slept && !(p->paused && p->have_frame));
+    if (next == VIDEO_GO_ON && clock_ms >= p->duration_ms +
+        (state == HW_VIDEO_OVER || p->slept ? 0 : VIDEO_OVERDUE_MS))
+        return VIDEO_ENDED;
+    return next;
+}
+#endif /* HAVE_HW_VIDEO_AHEAD */
+
 enum video_result video_h264_play(const char *filepath, void *buffer,
                                   size_t buffer_size)
 {
@@ -1258,7 +1767,9 @@ enum video_result video_h264_play(const char *filepath, void *buffer,
 
     rb->memset(p, 0, sizeof(*p));
     p->path = filepath;
+#ifndef HAVE_HW_VIDEO_AHEAD
     p->fd = -1;
+#endif
     p->awake_tick = *rb->current_tick;
     video_boost(p, true);
     video_light(true);
@@ -1272,7 +1783,11 @@ enum video_result video_h264_play(const char *filepath, void *buffer,
         phrase = video_start(p, buffer, buffer_size);
     if (phrase == 0)
         while (next == VIDEO_GO_ON)
+#ifdef HAVE_HW_VIDEO_AHEAD
+            next = video_play_tick(p);
+#else
             next = video_play_picture(p);
+#endif
     p->ended = next == VIDEO_ENDED;
     if (next == VIDEO_FAILED)
         p->failures++;
