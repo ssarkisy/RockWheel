@@ -204,6 +204,16 @@ int iap2_port_send(const uint8_t *report, size_t len)
                                     len);
 }
 
+const char *iap2_port_send_state(void)
+{
+#ifdef CPU_PP502x
+    return usb_drv_send_queued(usb_iap_ep_allocs[1].ep)
+           ? ", still queued" : ", no longer queued";
+#else
+    return "";
+#endif
+}
+
 bool iap2_port_highspeed(void)
 {
     return usb_drv_port_speed();

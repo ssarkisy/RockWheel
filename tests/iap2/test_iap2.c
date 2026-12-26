@@ -72,6 +72,7 @@ int iap2_port_send(const uint8_t *report, size_t len)
     return 0;
 }
 
+const char *iap2_port_send_state(void) { return ""; }
 bool iap2_port_highspeed(void) { return highspeed; }
 void iap2_port_tick_soon(long ticks) { (void)ticks; }
 static int audio_switches;

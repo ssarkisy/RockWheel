@@ -129,6 +129,8 @@ void iap2_control_tick(void);
 
 /* port.c: an input report on the HID endpoint; 0, or the driver's error */
 int iap2_port_send(const uint8_t *report, size_t len);
+/* for the log: where a report not yet collected is, "" if it can't be told */
+const char *iap2_port_send_state(void);
 bool iap2_port_highspeed(void);
 /* a tick in that many ticks, ahead of the next tenth of a second */
 void iap2_port_tick_soon(long ticks);

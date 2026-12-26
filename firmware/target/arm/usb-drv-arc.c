@@ -1479,6 +1479,13 @@ int usb_drv_send_nonblocking(int endpoint, void* ptr, int length)
     return prime_transfer(EP_NUM(endpoint), ptr, length, true, false);
 }
 
+/* still the controller's to send: the host has not collected it */
+bool usb_drv_send_queued(int endpoint)
+{
+    const unsigned int mask = pipe2mask[EP_NUM(endpoint) * 2 + 1];
+    return (REG_ENDPTPRIME | REG_ENDPTSTATUS) & mask;
+}
+
 int usb_drv_send(int endpoint, void* ptr, int length)
 {
     return prime_transfer(EP_NUM(endpoint), ptr, length, true, true);
