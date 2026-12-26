@@ -5962,8 +5962,15 @@ bool itunesdb_resumes(const char *path)
    index is put in place. */
 #define LARGE_FILE      ROCKBOX_DIR "/itunesdb_art240.dat"
 #define LARGE_MAGIC     0x4c494252 /* "RBIL" */
-#define LARGE_VERSION   2   /* 2: the sum of the index it goes with */
-#define LARGE_PIXELS    (LCD_HEIGHT * LCD_HEIGHT) /* the most of a picture */
+/* 2: the sum of the index it goes with, 3: the Video's of up to all of the
+   frame, and those with an odd rest beside them (read_image()) */
+#ifdef IPOD_VIDEO
+#define LARGE_VERSION   3
+#define LARGE_PIXELS    (LCD_WIDTH * LCD_HEIGHT) /* the most of a picture */
+#else
+#define LARGE_VERSION   2
+#define LARGE_PIXELS    (LCD_HEIGHT * LCD_HEIGHT)
+#endif
 #ifdef ITUNESDB_LARGE_REDUCED
 /* The iPod classic's 1060 frames, 320x320, are more than LARGE_PIXELS: a
    picture of up to a third more each way is taken, its sides multiples of 4,
@@ -6590,15 +6597,20 @@ static bool read_image(off_t pos, off_t end, struct art_image *image,
     for (int i = 0; i < nframes; i++)
     {
         /* A frame larger than the covers' is never one of those below. Its
-           picture is where the record says, as Finder's 320x240 frames of a
-           square cover have it (paddings 0 and 40, height 240, width field
-           280): the paddings before the picture, each field to its far edge,
-           and the frame the same padding again after it. Only the padding
-           across is seen in those; a frame padded down is read the same way
-           by guess, and one that isn't of that size by this reading isn't
-           taken: its track's cover is decoded. */
-        const uint32_t pitch = frames[i].width + frames[i].hpad;
-        const uint32_t rows = frames[i].height + frames[i].vpad;
+           picture is where the record says: the paddings before the picture,
+           each field to its far edge, and the frame the same padding again
+           after it, or one more where the rest is odd. Finder's 320x240 frame
+           of a square cover has paddings 0 and 40, height 240, width field
+           280; of one 320x134, paddings 53 and 0, height field 187, width
+           320; of one 320x213, 13 and 0, height field 226. One that isn't of
+           that size by this reading isn't taken, as if Finder hadn't written
+           it. */
+        uint32_t pitch = frames[i].width + frames[i].hpad;
+        uint32_t rows = frames[i].height + frames[i].vpad;
+        if (frames[i].size == (pitch + 1) * rows * 2)
+            pitch++;
+        else if (frames[i].size == pitch * (rows + 1) * 2)
+            rows++;
         /* The photo's 1013 frame, as its fields have it: width 176, height 198,
            vpad 22, the picture 176x176 at row 22; taken square only, as it is
            turned upright in place. */
@@ -9226,6 +9238,18 @@ int itunesdb_load_large_art(const struct itunesdb_large_art *art,
     return ok ? (int)(art->width * art->height * sizeof(fb_data)) : -1;
 }
 
+#ifdef ITUNESDB_ART_SHAPE
+/* The size a larger frame's picture has at ITUNESDB_LARGE_SIDE wide at most;
+   its height rounded down, for frame_middle(). */
+static void large_shape(int *w, int *h)
+{
+    if (*w <= ITUNESDB_LARGE_SIDE)
+        return;
+    *h = MAX(*h * ITUNESDB_LARGE_SIDE / *w, 1);
+    *w = ITUNESDB_LARGE_SIDE;
+}
+#endif
+
 /* Reads rows y to y + rows - 1 of the larger frame, upright, into pixels, its
    width a row, through the covers' own room: a band of it at a time, for a
    car's cover (usbstack/iap2/artwork.c). A frame stored turned is read whole
@@ -9542,9 +9566,11 @@ static void scale_row(const fb_data *src, uint32_t *dst, int w,
 /* Bilinear, a row of the frame across once and then the rows down: when
    scaling up, several rows on the screen come from the same two rows of the
    frame. Of fw by fh pixels at frame, its rows stride pixels apart, as a part
-   of a wider one is. */
-static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
-                             fb_data *out, int w, int h, bool columns)
+   of a wider one is. Rows from to to - 1 of the h; shrunk in place, a row of
+   the frame is read before one is written over it. */
+static void scale_frame_rows(const fb_data *frame, int stride, int fw, int fh,
+                             fb_data *out, int w, int h, bool columns,
+                             int from, int to)
 {
     static uint16_t xs[ROW_MAX];
     static uint8_t fxs[ROW_MAX];
@@ -9553,7 +9579,7 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
        last column a 32nd of the one before it. */
     if (fw == w && fh == h)
     {
-        for (int y = 0; y < h; y++)
+        for (int y = from; y < to; y++)
             for (int x = 0; x < w; x++)
                 out[columns ? x * h + y : y * w + x] = frame[y * stride + x];
         return;
@@ -9582,8 +9608,8 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
 
     uint32_t *upper = scale_work, *lower = scale_work + ROW_MAX;
     int have_upper = -1, have_lower = -1;  /* which frame rows they hold */
-    long sy = ystep / 2 - 0x8000;
-    for (int y = 0; y < h; y++, sy += ystep)
+    long sy = ystep / 2 - 0x8000 + from * ystep;
+    for (int y = from; y < to; y++, sy += ystep)
     {
         long cy = sy < 0 ? 0 : sy;
         int y0 = cy >> 16, y1 = MIN(y0 + 1, fh - 1);
@@ -9616,11 +9642,36 @@ static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
     }
 }
 
+static void scale_frame_part(const fb_data *frame, int stride, int fw, int fh,
+                             fb_data *out, int w, int h, bool columns)
+{
+    scale_frame_rows(frame, stride, fw, fh, out, w, h, columns, 0, h);
+}
+
 static void scale_frame(const fb_data *frame, int fw, int fh,
                         fb_data *out, int w, int h, bool columns)
 {
     scale_frame_part(frame, fw, fw, fh, out, w, h, columns);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+#define SHRINK_ROWS 16 /* between the yields */
+void itunesdb_shrink_large_art(struct itunesdb_large_art *art, void *pixels)
+{
+    const int fw = art->width, fh = art->height;
+    large_shape(&art->width, &art->height);
+    if (art->width == fw)
+        return;
+    cpu_boost(true);
+    for (int y = 0; y < art->height; y += SHRINK_ROWS)
+    {
+        scale_frame_rows(pixels, fw, fw, fh, pixels, art->width, art->height,
+                         false, y, MIN(y + SHRINK_ROWS, art->height));
+        yield();
+    }
+    cpu_boost(false);
+}
+#endif
 
 /* Makes a Cover Flow slide w by h of a frame, a column after another. Smaller,
    each pixel is the mean of the part of the frame it covers: bilinear's four
@@ -9831,13 +9882,13 @@ static bool art_fit(int fw, int fh, int *w, int *h, int max_size)
            && *w * *h * (int)sizeof(fb_data) + (int)sizeof(struct bitmap) <= max_size;
 }
 
-/* Puts the frame into bm at w by h, shrunk by averaging if asked; or, filled,
-   its middle as wide or as high as bm's shape takes, the rest cut off. */
-static int art_put(const fb_data *frame, int fw, int fh, struct bitmap *bm,
-                   int w, int h, bool average, bool filled)
+/* Puts the frame, its rows stride pixels apart, into bm at w by h, shrunk by
+   averaging if asked; or, filled, its middle as wide or as high as bm's shape
+   takes, the rest cut off. */
+static int art_put(const fb_data *frame, int stride, int fw, int fh,
+                   struct bitmap *bm, int w, int h, bool average, bool filled)
 {
     const int out_size = w * h * sizeof(fb_data);
-    const int stride = fw;
     if (filled)
     {
         /* The frame's part of bm's shape, about its middle. */
@@ -9891,8 +9942,8 @@ static int load_art(const struct itunesdb_art *art, struct bitmap *bm,
     const fb_data *frame = get_frame(art);
     if (frame && frame_is_noise(art, frame))
         frame = NULL;
-    const int size = frame ? art_put(frame, art->width, art->height, bm, w, h,
-                                     average, filled) : -1;
+    const int size = frame ? art_put(frame, art->width, art->width, art->height,
+                                     bm, w, h, average, filled) : -1;
     mutex_unlock(&art_lock);
     return size;
 }
@@ -9908,9 +9959,56 @@ static int scale_art(const struct bitmap *src, struct bitmap *bm, int max_size,
        though src could move in the buffer meanwhile: scaling doesn't yield,
        so it's never in scale_frame's or shrink_frame's rows with another
        thread. */
-    return art_put((const fb_data *)src->data, src->width, src->height, bm, w, h,
-                   average, false);
+    return art_put((const fb_data *)src->data, src->width, src->width,
+                   src->height, bm, w, h, average, false);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+/* The middle of a frame fw by fh that a picture of w by h padded to it has:
+   its first pixel, and its size into fw and fh, rounded down so that no row or
+   column of the padding is in it. The whole frame for one of its shape. */
+static const fb_data *frame_middle(const fb_data *frame, int w, int h, int *fw,
+                                   int *fh)
+{
+    const int cols = *fw, rows = *fh;
+    if ((long)w * rows > (long)h * cols)
+        *fh = MAX(cols * h / w, 1);
+    else
+        *fw = MAX(rows * w / h, 1);
+    return frame + (rows - *fh) / 2 * cols + (cols - *fw) / 2;
+}
+
+int itunesdb_load_art_picture(const struct itunesdb_art *art, int pw, int ph,
+                              struct bitmap *bm, int max_size)
+{
+    int w = bm->width, h = bm->height;
+    if (!art_fit(pw, ph, &w, &h, max_size))
+        return -1;
+    lock_art();
+    const fb_data *frame = get_frame(art);
+    int size = -1;
+    if (frame && !frame_is_noise(art, frame))
+    {
+        int fw = art->width, fh = art->height;
+        frame = frame_middle(frame, pw, ph, &fw, &fh);
+        size = art_put(frame, art->width, fw, fh, bm, w, h, false, false);
+    }
+    mutex_unlock(&art_lock);
+    return size;
+}
+
+int itunesdb_scale_art_picture(const struct bitmap *src, int pw, int ph,
+                               struct bitmap *bm, int max_size)
+{
+    int w = bm->width, h = bm->height, fw = src->width, fh = src->height;
+    if (!art_fit(pw, ph, &w, &h, max_size))
+        return -1;
+    const fb_data *frame = frame_middle((const fb_data *)src->data, pw, ph,
+                                        &fw, &fh);
+    /* No lock, as in scale_art(). */
+    return art_put(frame, src->width, fw, fh, bm, w, h, false, false);
+}
+#endif
 
 int itunesdb_load_art_rows(const struct itunesdb_art *art, int y, int rows,
                            void *pixels)
@@ -13671,6 +13769,15 @@ int itunesdb_old_cover_take(struct itunesdb_song_cover *song, void *buf,
         )
     {
         got = itunesdb_load_large_art(&large, buf);
+        if (got > 0)
+        {
+#ifdef ITUNESDB_ART_SHAPE
+            itunesdb_shrink_large_art(&large, buf);
+#endif
+            /* song_put() takes none larger: the song would wait for good. */
+            got = MAX(large.width, large.height) <= COVER_LARGE_SIDE
+                  ? (int)(large.width * large.height * sizeof(fb_data)) : -1;
+        }
         bm.width = large.width;
         bm.height = large.height;
     }
@@ -16318,6 +16425,22 @@ bool itunesdb_has_large_of(const char *path, const struct itunesdb_art *art)
     return itunesdb_has_large_art() && itunesdb_find_art(path, &finders)
            && finders.offset == art->offset && !strcmp(finders.path, art->path);
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+void itunesdb_art_shape(const char *path, const struct itunesdb_art *art,
+                        int *w, int *h)
+{
+    struct itunesdb_large_art large;
+    *w = art->width;
+    *h = art->height;
+    /* One made here has a frame of its picture's shape. */
+    if (*w != *h || art_slot(art) || !itunesdb_find_large_art(path, &large))
+        return;
+    *w = large.width;
+    *h = large.height;
+    large_shape(w, h);
+}
+#endif
 #else /* !ITUNESDB_HAVE_ART */
 bool itunesdb_import_kept_art(void)
 {

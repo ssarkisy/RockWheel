@@ -41,16 +41,16 @@
 #ifdef SYNCED_COVERS_DESCRIPTION
 #define DESCRIPTION_DIR     "/iPod_Control/Device"
 #define DESCRIPTION_FILE    DESCRIPTION_DIR "/SysInfoExtended"
-/* The description as it was before the format was added; never read again. */
+/* The description as it was before its first change; never read again. */
 #define DESCRIPTION_KEPT    DESCRIPTION_FILE ".original"
 /* What USB gives of the file (usb_storage.c). */
 #define DESCRIPTION_MAX     IPOD_DESCRIPTION_MAX
 
 /* The file as it was is kept beside it, once; the new one takes its place
    once whole, the old one kept until then (FW_KEEP). Nothing makes either
-   again: it is the device's own description. Each is one write(). */
-static bool description_write(const char *text, size_t len, const char *entry,
-                              size_t entry_len, const char *at)
+   again: it is the device's own description. */
+static bool description_write(const char *text, size_t len,
+                              const struct ipod_description_edit *edit)
 {
     struct fw w;
     if (!file_exists(DESCRIPTION_KEPT))
@@ -60,10 +60,9 @@ static bool description_write(const char *text, size_t len, const char *entry,
         if (!fw_close(&w, ok))
             return false;
     }
-    const bool ok = fw_open(&w, DESCRIPTION_FILE, FW_KEEP, NULL, 0)
-                    && fw_put(&w, text, at - text)
-                    && fw_put(&w, entry, entry_len)
-                    && fw_put(&w, at, text + len - at);
+    bool ok = fw_open(&w, DESCRIPTION_FILE, FW_KEEP, NULL, 0);
+    for (int i = 0; ok && i < edit->parts; i++)
+        ok = fw_put(&w, edit->part[i].at, edit->part[i].len);
     return fw_close(&w, ok);
 }
 
@@ -115,8 +114,7 @@ enum synced_covers_description synced_covers_describe(void)
     {
         core_pin(handle);
         char *text = core_get_data(handle);
-        const char *entry = NULL, *at = NULL;
-        size_t entry_len = 0;
+        struct ipod_description_edit edit;
         const bool whole = read(fd, text, size) == size;
         close(fd);
         fd = -1;
@@ -124,13 +122,13 @@ enum synced_covers_description synced_covers_describe(void)
         if (whole)
         {
             const enum ipod_description_shape shape =
-                ipod_description_look(text, size, &entry, &entry_len, &at);
+                ipod_description_look(text, size, &edit);
             is = shape == IPOD_DESCRIPTION_LISTS ? DESCRIPTION_READY
                  : shape == IPOD_DESCRIPTION_LACKS ? DESCRIPTION_CHANGED
                  : DESCRIPTION_UNKNOWN;
         }
         if (is == DESCRIPTION_CHANGED
-            && !description_write(text, size, entry, entry_len, at))
+            && !description_write(text, size, &edit))
             is = DESCRIPTION_UNKNOWN;
         core_unpin(handle);
         core_free(handle);

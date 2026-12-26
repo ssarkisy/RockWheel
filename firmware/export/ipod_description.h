@@ -26,9 +26,10 @@
    by their keys, as no plist writer makes it, and which another program's
    rewrite of the file doesn't keep. One rule for the two that read the
    file: the boot and the Rebuild action add the photo format 1024
-   (320x240) to a file of that shape (apps/synced_covers.c), and USB gives
-   the computer the file only when it is this iPod's and lists the format,
-   else the firmware's own description, which does (usb_storage.c). */
+   (320x240) to a file of that shape, or mend its entry
+   (apps/synced_covers.c), and USB gives the computer the file only when it
+   is this iPod's and lists the format so, else the firmware's own
+   description, which does (usb_storage.c). */
 
 #if defined(IPOD_VIDEO) && !defined(BOOTLOADER)
 #define HAVE_IPOD_DESCRIPTION
@@ -39,22 +40,32 @@
 enum ipod_description_shape
 {
     IPOD_DESCRIPTION_OTHER,  /* not of that shape, or longer than
-                                IPOD_DESCRIPTION_MAX; or without the format,
-                                and with no 320x240 entry of it in
-                                ImageSpecifications, or no room for one */
-    IPOD_DESCRIPTION_LISTS,  /* of that shape, and lists the format */
-    IPOD_DESCRIPTION_LACKS,  /* of that shape, without the format: its entry
-                                in ImageSpecifications, *entry_len bytes at
-                                *entry, goes at *at, the end of the AlbumArt
-                                list, within IPOD_DESCRIPTION_MAX */
+                                IPOD_DESCRIPTION_MAX; or with no 320x240
+                                entry of the format in ImageSpecifications,
+                                another one than the two below in AlbumArt,
+                                or no room for the change */
+    IPOD_DESCRIPTION_LISTS,  /* lists the format, its entry with BackColor,
+                                as Finder writes every cover by it */
+    IPOD_DESCRIPTION_LACKS,  /* without the format, or with the entry older
+                                RockWheels added, with Rotation and no
+                                BackColor: *edit makes it list it, within
+                                IPOD_DESCRIPTION_MAX */
+};
+
+/* The text to be: its parts one after another, of the text looked at and of
+   the rule's own. */
+struct ipod_description_edit
+{
+    int parts;
+    struct { const char *at; size_t len; } part[8];
 };
 
 /* The shape of a file read whole, len bytes at text, a zero at text[len].
-   entry, entry_len and at are meaningful only for IPOD_DESCRIPTION_LACKS.
+   edit is meaningful only for IPOD_DESCRIPTION_LACKS, while text stays.
    Reads text alone: no file, no allocation. */
 enum ipod_description_shape
-ipod_description_look(const char *text, size_t len, const char **entry,
-                      size_t *entry_len, const char **at);
+ipod_description_look(const char *text, size_t len,
+                      struct ipod_description_edit *edit);
 #endif
 
 #endif /* _IPOD_DESCRIPTION_H */

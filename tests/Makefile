@@ -75,6 +75,10 @@
 #   make -C tests check-hang     the hang catcher's detectors, phases and holds
 #   make -C tests check-fw       file_write.c with each operation failing or
 #                                cut
+#   make -C tests check-description
+#                                the Video's description: the rule for its
+#                                file, the file's change at boot, each
+#                                operation failing or cut, and what USB gives
 #   make -C tests check-settings config.cfg's and .resume.cfg's saves and the
 #                                boot's recovery of them, each operation
 #                                failing or cut, an earlier firmware's .new
@@ -917,6 +921,39 @@ PLACES_RUN := $(BUILD)/places
 check-places: $(BUILD)/test_places
 	@rm -rf $(PLACES_RUN)
 	@$(BUILD)/test_places $(PLACES_RUN)
+
+# The Video's description: ipod_description.c and synced_covers.c over the same
+# failing simfs.c, and usb_storage.c's part that gives it, which reads its
+# SysCfg from the test instead of the flash
+$(BUILD)/description/identity_src.c: $(ROOT)/firmware/usbstack/usb_storage.c \
+		$(ROOT)/utils/ipodvpd/extract_identity.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(ROOT)/utils/ipodvpd/extract_identity.py $< $@.tmp
+	@sed 's/((const unsigned char \*)0x20004000)/test_syscfg/' $@.tmp > $@
+	@rm $@.tmp
+
+$(OBJ)/description/test_description.o: $(TESTS)/description/test_description.c \
+		$(BUILD)/description/identity_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -I$(ROOT)/firmware/usbstack \
+		-DIDENTITY_SRC=\"$(BUILD)/description/identity_src.c\" \
+		-MMD -c $< -o $@
+
+$(BUILD)/test_description: $(OBJ)/description/test_description.o \
+		$(OBJ)/fw/simfs.o $(OBJ)/apps/synced_covers.o \
+		$(OBJ)/firmware/common/ipod_description.o \
+		$(OBJ)/apps/file_write.o $(OBJ)/lib/stubs.o $(OBJ)/lib/check.o \
+		$(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+DESCRIPTION_RUN := $(BUILD)/description/run
+.PHONY: check-description
+check: check-description
+check-description: $(BUILD)/test_description
+	@rm -rf $(DESCRIPTION_RUN)
+	@$(BUILD)/test_description $(DESCRIPTION_RUN)
 
 # config.cfg's and .resume.cfg's saves and the boot's recovery, as
 # settings/make_src.py takes them out of apps/settings.c, with file_write.c

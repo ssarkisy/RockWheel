@@ -273,6 +273,9 @@ struct track_info
     uint32_t cover_colour;          /* The colour of the cover, if known */
     uint8_t cover_reason;           /* none: why its picture isn't shown
                                        (enum itunesdb_cover_reason) */
+#ifdef ITUNESDB_ART_SHAPE
+    uint8_t cover_width, cover_height; /* itunesdb_art_shape()'s; 0 for none */
+#endif
 #endif
 };
 
@@ -611,6 +614,9 @@ static void track_info_wipe(struct track_info *infop)
 #ifdef HAVE_ALBUMART
     infop->cover_colour = COVER_COLOUR_UNKNOWN;
     infop->cover_reason = 0;
+#ifdef ITUNESDB_ART_SHAPE
+    infop->cover_width = infop->cover_height = 0;
+#endif
 #endif
 }
 
@@ -2490,6 +2496,15 @@ static bool audio_find_albumart(struct track_info *infop,
     infop->cover_reason = found ? 0 : art->reason;
     if (found)
         infop->cover_colour = art->colour;
+#ifdef ITUNESDB_ART_SHAPE
+    /* while the disk is reading anyway */
+    int width = 0, height = 0;
+    if (found)
+        itunesdb_art_shape(track_id3->path, art, &width, &height);
+    const bool fits = MAX(width, height) <= UINT8_MAX;
+    infop->cover_width = fits ? width : 0;
+    infop->cover_height = fits ? height : 0;
+#endif
     return found;
 }
 #else
@@ -5681,6 +5696,19 @@ uint32_t playback_current_cover_colour(void)
     return track_list_cover_current(&user_cur) ? user_cur.cover_colour
                                                : COVER_COLOUR_UNKNOWN;
 }
+
+#ifdef ITUNESDB_ART_SHAPE
+bool playback_current_cover_shape(int *w, int *h)
+{
+    struct track_info user_cur;
+    if (skip_offset + skip_under_way != 0
+        || !track_list_user_current(0, &user_cur) || !user_cur.cover_width)
+        return false;
+    *w = user_cur.cover_width;
+    *h = user_cur.cover_height;
+    return true;
+}
+#endif
 
 int playback_current_cover_reason(void)
 {

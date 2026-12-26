@@ -703,7 +703,8 @@ static bool find_picture(const struct mp3entry *id3, int *src)
     if (itunesdb_find_track_art(id3, id3->path, &cv.art))
     {
         if (itunesdb_find_large_of(id3->path, &cv.art, &cv.large)
-            && cv.large.width <= IAP2_BAND_WIDTH)
+            && cv.large.width <= IAP2_BAND_WIDTH
+            && cv.large.width * cv.large.height <= IAP2_LARGE_MOST)
         {
             *src = SRC_LARGE;
             cv.w = cv.large.width;

@@ -419,6 +419,48 @@ int menu_cover_reason(void)
            && resume.crc == global_status.resume_crc32 ? resume.reason : 0;
 }
 
+/* Finder's frame at art, of the song in file, scaled into bm, of the box's
+   size: from the cover in the buffer if it's as large, or if it's only scaled
+   down into the box (art_fit() keeps its shape, so one side as long as the
+   box's will do), as a disk that spins is often off by the time the menus
+   open, and turning it on takes 0.6 s. The largest buffered, the nearest to
+   Finder's: Now Playing's 200 in most themes, Classic's 136. Without Finder's
+   padding, where it can be told (itunesdb_art_shape()). The bytes, or -1. */
+static int cover_scale(const char *file, bool playing,
+                       const struct itunesdb_art *art, struct bitmap *bm,
+                       int room)
+{
+#ifdef ITUNESDB_ART_SHAPE
+    /* First: the shape may be read from the disk, as the frame is then, and
+       the buffer's cover moves meanwhile. */
+    int width, height;
+    if (!playing || !playback_current_cover_shape(&width, &height))
+        itunesdb_art_shape(file, art, &width, &height);
+    const bool padded = width * art->height != height * art->width;
+#else
+    (void)file;
+#endif
+    const struct bitmap *buffered = playing ? playback_current_largest_art()
+                                            : NULL;
+    if (buffered && ((buffered->width >= art->width
+                      && buffered->height >= art->height)
+                     || buffered->width >= bm->width
+                     || buffered->height >= bm->height))
+    {
+#ifdef ITUNESDB_ART_SHAPE
+        if (padded)
+            return itunesdb_scale_art_picture(buffered, width, height, bm,
+                                              room);
+#endif
+        return itunesdb_scale_art(buffered, bm, room);
+    }
+#ifdef ITUNESDB_ART_SHAPE
+    if (padded)
+        return itunesdb_load_art_picture(art, width, height, bm, room);
+#endif
+    return itunesdb_load_art(art, bm, room);
+}
+
 bool menu_cover_ready(const struct wps_data *data)
 {
     struct skin_albumart *aa = SKINOFFSETTOPTR(get_skin_buffer((struct wps_data *)data),
@@ -517,23 +559,8 @@ bool menu_cover_ready(const struct wps_data *data)
         return false;
     }
 #endif
-    /* Finder's scaled: from the cover in the buffer if it's as large, or if
-       it's only scaled down into the box (art_fit() keeps its shape, so one
-       side as long as the box's will do), as a disk that spins is often off
-       by the time the menus open, and turning it on takes 0.6 s. The largest
-       buffered, the nearest to Finder's: Now Playing's 200 in most themes,
-       Classic's 136 */
-    const struct bitmap *buffered = playing ? playback_current_largest_art()
-                                            : NULL;
-    const int room = sizeof(bm) + sizeof(menu_art.pixels);
-    int size;
-    if (buffered && ((buffered->width >= art.width && buffered->height >= art.height)
-                     || buffered->width >= box_width
-                     || buffered->height >= box_height))
-        size = itunesdb_scale_art(buffered, &bm, room);
-    else
-        size = itunesdb_load_art(&art, &bm, room);
-    if (size < 0)
+    if (cover_scale(file, playing, &art, &bm,
+                    sizeof(bm) + sizeof(menu_art.pixels)) < 0)
         return false;
     menu_art.width = bm.width;
     menu_art.height = bm.height;

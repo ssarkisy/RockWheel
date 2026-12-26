@@ -84,6 +84,7 @@ uint8_t *iap2_report_buf(void);
 #define IAP2_COVER_OUT   (48 * 1024)    /* the coder, and a 240x240 JPEG */
 #define IAP2_BAND_ROWS   16             /* a row of macroblocks */
 #define IAP2_BAND_WIDTH  320            /* the widest picture made */
+#define IAP2_LARGE_MOST  (240 * 240)    /* the pixels IAP2_COVER_OUT is for */
 struct iap2_cover_mem
 {
     uint8_t ring[IAP2_COVER_RING];

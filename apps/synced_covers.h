@@ -38,11 +38,12 @@
 #define HAVE_SYNCED_MENU_COVERS
 #endif
 /* The Video's description on the disk is edited to list its photo format
-   1024 (320x240) where it has Apple's shape (ipod_description.h); USB gives
-   it only when it is this iPod's and lists the format, else the firmware's
-   own. The photo's lists format 1013, built in or added in memory to one
-   read from the disk with the shape for it (usb_storage.c), else the made
-   pictures cover the pane; its file is never written, and it is ready. */
+   1024 (320x240), or the entry an older RockWheel added mended, where it has
+   the shape for it (ipod_description.h); USB gives it only when it is this
+   iPod's and lists the format as that says, else the firmware's own. The
+   photo's lists format 1013, built in or added in memory to one read from the
+   disk with the shape for it (usb_storage.c), else the made pictures cover the
+   pane; its file is never written, and it is ready. */
 #if defined(HAVE_SYNCED_MENU_COVERS) && defined(IPOD_VIDEO)
 #define SYNCED_COVERS_DESCRIPTION
 #endif
@@ -52,7 +53,7 @@ enum synced_covers_description
     DESCRIPTION_NONE,       /* no file: the firmware's own is given, which
                                lists the format */
     DESCRIPTION_READY,      /* lists the format */
-    DESCRIPTION_CHANGED,    /* did not, and does now */
+    DESCRIPTION_CHANGED,    /* did not, or by the older entry; does now */
     DESCRIPTION_UNKNOWN,    /* not of the shape this changes, or not written:
                                as it was */
 };

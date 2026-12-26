@@ -65,6 +65,14 @@ links its own (7), and a stale image (9) names it too. Over it:
 than it holds, so that no import can look at all of it, as one short of
 memory can't.
 
+"old-large-1" and on are the old iPod with a frame of the Video's 1024 for
+each song too, the picture in it of the sides LARGE has, as the iPod's file
+"sides" says. The songs' 200 px frames are 0x3300 + n there, to tell which of
+the two was taken, and what both have beside the picture is white. Over them:
+
+    sync-none-of-them  the podcast's cover (107) alone, the songs' links
+                cleared
+
 Every frame is filled with one RGB565 value, which says whose it is:
 0x1100 + n for the old cover of song n, 0x2200 + n for the new. Run with
 python3 -I -B; writes only under the folder it's given.
@@ -100,15 +108,44 @@ def tracks(links, name, gone=()):
     return m.itunesdb(name=name, tracks=out)
 
 
-def frames(slot):
-    return [m.mhni(fmt, slot * w * h * 2, w, h, 1)
-            for fmt, (w, h) in FORMATS.items()]
+# an iPod's 1024 frame, and the sides of the picture in it for each song: as
+# Finder has them, the last a cover far wider than high; and a frame of the
+# same size that stands, as a damaged ArtworkDB could say, its pictures higher
+# than one made on the iPod
+LARGE = (((320, 240), ((240, 240), (242, 240), (320, 240))),
+         ((320, 240), ((320, 213), (320, 180), (320, 134))),
+         ((320, 240), ((300, 240), (160, 240), (320, 2))),
+         ((240, 320), ((240, 320), (200, 300), (160, 242))))
 
 
-def artworkdb(images, next_id, size=None):
+def frames(slot, large=None):
+    out = [m.mhni(fmt, slot * w * h * 2, w, h, 1)
+           for fmt, (w, h) in FORMATS.items()]
+    if large:
+        (fw, fh), pictures = large
+        w, h = pictures[slot]
+        x, y = (fw - w) // 2, (fh - h) // 2
+        size = fw * fh * 2
+        out.insert(0, m.mhni(1024, slot * size, x + w, y + h, 1, size, y, x))
+    return out
+
+
+def padded(sides, picture, fill):
+    """a frame with a picture of one fill in its middle, white about it"""
+    fw, fh = sides
+    w, h = picture
+    x, y = (fw - w) // 2, (fh - h) // 2
+    white, row = b'\xff\xff' * fw, struct.pack('<H', fill) * w
+    row = white[:x * 2] + row + white[(x + w) * 2:]
+    return white * y + row * h + white * (fh - y - h)
+
+
+def artworkdb(images, next_id, size=None, large=None):
     """images: (id, song's track id, slot in the files); in Finder's shape
-    at +0x10 (6), +0x1c (the next image's number) and +0x30 (1)"""
-    db = bytearray(m.artworkdb([m.mhii(i, 0x1000 + tid, frames(slot))
+    at +0x10 (6), +0x1c (the next image's number) and +0x30 (1); large one of
+    LARGE, for a 1024 frame each too"""
+    db = bytearray(m.artworkdb([m.mhii(i, 0x1000 + tid,
+                                       frames(slot, large))
                                 for i, tid, slot in images],
                                images_last=False))
     # Finder's third section, of the files
@@ -169,6 +206,24 @@ def old_ipod(root, name, db, art):
     """an old iPod as "old" is, of that iTunesDB and ArtworkDB: the frames
     of the songs' old covers and a stale one, 0x1103"""
     ipod(root, name, db, art, ithmb([0x1100 + n for n in range(4)]))
+    for sub in ('.rockbox', 'Playlists'):
+        os.makedirs(os.path.join(root, name, sub))
+
+
+def large_ipod(root, name, db, large):
+    """the old iPod with 1024 frames as large, one of LARGE, says"""
+    frame, sides = large
+    files = {1024: b''.join(padded(frame, s, 0x1100 + n)
+                            for n, s in enumerate(sides))}
+    for fmt, (side, _) in FORMATS.items():
+        files[fmt] = b''.join(
+            padded((side, side), [max(side * v // max(s), 1) for v in s],
+                   0x3300 + n) for n, s in enumerate(sides))
+    ipod(root, name, db,
+         artworkdb([(i, t, n) for n, (i, t) in enumerate(zip(OLD_IDS, SONGS))],
+                   107, large=large), files)
+    write(os.path.join(root, name, 'sides'),
+          ''.join('%d %d\n' % s for s in sides).encode())
     for sub in ('.rockbox', 'Playlists'):
         os.makedirs(os.path.join(root, name, sub))
 
@@ -248,6 +303,12 @@ def main():
          tracks({101: 101, 102: 101, 103: 100}, 'Test iPod F all'),
          artworkdb([(100, 103, 0), (101, 101, 1)], 102),
          ithmb([0x2202, 0x2200]))
+    for n, large in enumerate(LARGE, 1):
+        large_ipod(root, 'old-large-%d' % n, tracks(old_links, 'Test iPod L'),
+                   large)
+    ipod(root, 'sync-none-of-them',
+         tracks({101: 0, 102: 0, 103: 0, 104: 107}, 'Test iPod none of them'),
+         artworkdb([(107, 104, 0)], 108), ithmb([0x2203]))
     with open(os.path.join(root, 'made'), 'w') as f:
         f.write('6\n')
 

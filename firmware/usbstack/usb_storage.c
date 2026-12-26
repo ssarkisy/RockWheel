@@ -3044,14 +3044,12 @@ bool usb_storage_load_ipod_xml(void)
         ipod_xml[ipod_xml_size] = '\0';
         /* Given when it is this iPod's and lists the photo format in Apple's
            shape, as the boot has made it (apps/synced_covers.c). Another
-           iPod's, another program's rewrite or one too long, and this iPod's
-           own description instead, which lists it: in memory, the file left
-           as it is. */
-        const char *entry, *at;
-        size_t entry_len;
+           iPod's, another program's rewrite, one too long or one the boot
+           couldn't mend, and this iPod's own description instead, which
+           lists it: in memory, the file left as it is. */
+        struct ipod_description_edit edit;
         if((!ipod_xml_is_ours()
-            || ipod_description_look(ipod_xml, ipod_xml_size, &entry,
-                                     &entry_len, &at)
+            || ipod_description_look(ipod_xml, ipod_xml_size, &edit)
                != IPOD_DESCRIPTION_LISTS)
            && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
             return false;

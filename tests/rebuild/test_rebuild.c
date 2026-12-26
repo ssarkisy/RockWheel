@@ -1154,7 +1154,7 @@ static void lead_gone_after_cut(void)
    frame, as for a failed read (-1 for none). Returns the count made. */
 static int make_old_failing(int how, int most, int fail)
 {
-    static fb_data buf[240 * 240];
+    static fb_data buf[0x40000 / sizeof(fb_data)];
     int made = 0;
     CHECK(making_begin());
     for (int i = 0; i < 3; i++)
@@ -2134,6 +2134,233 @@ static void stale_menu_collected(void)
     CHECK(is_dir(ASIDE));
 }
 
+/* The old iPods with 1024 frames: the sides of each song's picture there. */
+static void large_sides(int sides[3][2])
+{
+    FILE *f = fopen(host("/sides"), "r");
+    for (int i = 0; i < 3; i++)
+        CHECK(f && fscanf(f, "%d %d", &sides[i][0], &sides[i][1]) == 2);
+    if (f)
+        fclose(f);
+}
+
+/* Each song's cover made on the iPod is the picture of its 1024 frame, no
+   padding with it; or the 200 px frame as it is, if small or if the picture is
+   higher than one made here. */
+static void check_large_made(bool small)
+{
+    static uint16_t px[200 * 200];
+    const char *saved = check_case;
+    char name[256];
+    int sides[3][2];
+    large_sides(sides);
+    for (int i = 0; i < 3; i++)
+    {
+        const int w = sides[i][0], h = sides[i][1];
+        snprintf(name, sizeof(name), "%s: %dx%d", saved, w, h);
+        check_case = name;
+        const bool whole = small || h > 240;
+        const int pw = MIN(w, 240), ph = MAX(h * pw / w, 1);
+        int fw = 200, fh = 200;
+        if (!whole)
+            covers_fit(pw, ph, &fw, &fh);
+        struct itunesdb_art art;
+        if (!itunesdb_find_track_art(NULL, songs[i], &art))
+        {
+            CHECK(!"a cover");
+            continue;
+        }
+        CHECK(!strncmp(art.path, ROCKBOX_DIR "/", sizeof(ROCKBOX_DIR)));
+        CHECK_EQ(art.width, fw);
+        CHECK_EQ(art.height, fh);
+        const size_t n = MIN(art.width * art.height, (int)ARRAYLEN(px));
+        FILE *f = fopen(host(art.path), "rb");
+        CHECK(f && !fseek(f, art.offset, SEEK_SET)
+              && fread(px, 2, n, f) == n);
+        if (f)
+            fclose(f);
+        int other = 0;
+        for (size_t k = 0; k < n; k++)
+            other += px[k] != OLD_FILL + i;
+        if (whole)
+            CHECK_EQ(px[n / 2 + 100], 0x3300 + i);
+        else
+            CHECK_EQ(other, 0);
+    }
+    check_case = saved;
+}
+
+/* A sync after Rebuild leaves out the covers whose larger frames Finder made
+   of pictures wider than one made here: they are made of those over boots, the
+   first making cut, and the folder goes. */
+static void large_left_out(const char *name)
+{
+    start_with(name);
+    int sides[3][2];
+    large_sides(sides);
+    for (int i = 0; i < 3; i++)
+    {
+        struct itunesdb_large_art large;
+        CHECK(itunesdb_find_large_art(songs[i], &large));
+        CHECK_EQ(large.width, sides[i][0]);
+        CHECK_EQ(large.height, sides[i][1]);
+    }
+    rebuild();
+    synced_with("sync-none-of-them");
+    CHECK_EQ(itunesdb_covers_waiting(), 0);
+    CHECK_EQ(itunesdb_covers_old(), 3);
+}
+
+static void large_left_out_1(void)
+{
+    large_left_out("old-large-1");
+}
+
+static void large_left_out_2(void)
+{
+    large_left_out("old-large-2");
+}
+
+static void large_left_out_3(void)
+{
+    large_left_out("old-large-3");
+}
+
+static void large_left_out_4(void)
+{
+    large_left_out("old-large-4");
+}
+
+static void large_cut_boot(void)
+{
+    boot_quiet();
+    CHECK_EQ(make_old(COVERS_CUT), 1);
+    CHECK(is_dir(ASIDE));
+}
+
+static void large_made_boot(void)
+{
+    boot_quiet();
+    CHECK_EQ(itunesdb_covers_old(), 2);
+    CHECK_EQ(make_old(COVERS_WHOLE), 2);
+    CHECK(!is_dir(ASIDE));
+    CHECK_EQ(itunesdb_covers_old(), 0);
+    check_large_made(false);
+}
+
+static void large_again_boot(void)
+{
+    boot_quiet();
+    CHECK(!is_dir(ASIDE));
+    check_large_made(false);
+    rebuild();
+    CHECK(synced_covers_waiting());
+    check_large_made(false);
+}
+
+/* The larger frames can't be read: the covers are made of the 200 px ones. */
+static void large_unread(void)
+{
+    large_left_out("old-large-2");
+    CHECK(!remove(host(ASIDE "/F1024_1.ithmb")));
+    CHECK_EQ(make_old(COVERS_WHOLE), 3);
+    CHECK(!is_dir(ASIDE));
+    check_large_made(true);
+}
+
+
+/* REVIEW: the first boot of a new version of the larger frames' index */
+static void large_older(void)
+{
+    const uint32_t v = 2;
+    FILE *f = fopen(host(ROCKBOX_DIR "/itunesdb_art240.dat"), "r+b");
+    CHECK(f && !fseek(f, 4, SEEK_SET) && fwrite(&v, 4, 1, f) == 1);
+    if (f)
+        fclose(f);
+}
+static void rv_wait(void)
+{
+    start_with("old-large-2");
+    rebuild();
+    CHECK(synced_covers_waiting() && is_dir(ASIDE));
+    large_older();
+}
+static void rv_wait_boot(void)
+{
+    synced_covers_boot();
+    CHECK(!itunesdb_load_tracks());
+    import(false);
+    CHECK(synced_covers_waiting() && is_dir(ASIDE));
+    struct itunesdb_large_art l;
+    int sides[3][2];
+    large_sides(sides);
+    for (int i = 0; i < 3; i++)
+        CHECK(itunesdb_find_large_art(songs[i], &l) && l.width == sides[i][0]);
+    synced_with("sync-none-of-them");
+    CHECK_EQ(itunesdb_covers_old(), 3);
+    large_older();
+}
+static void rv_left_boot(void)
+{
+    synced_covers_boot();
+    CHECK(!itunesdb_load_tracks());
+    import(false);
+    CHECK_EQ(itunesdb_covers_waiting(), 0);
+    CHECK_EQ(itunesdb_covers_old(), 3);
+    CHECK_EQ(make_old(COVERS_CUT), 1);
+    CHECK(is_dir(ASIDE));
+    large_older();
+}
+static void rv_made_boot(void)
+{
+    synced_covers_boot();
+    CHECK(!itunesdb_load_tracks());
+    import(false);
+    CHECK_EQ(itunesdb_covers_old(), 2);
+    CHECK_EQ(make_old(COVERS_WHOLE), 2);
+    CHECK(!is_dir(ASIDE));
+    check_large_made(false);
+    FILE *rv = fopen("/tmp/rv.txt", "a");
+    for (int i = 0; i < 3; i++)
+    {
+        struct itunesdb_art art;
+        struct itunesdb_large_art l = { .width = 0 };
+        const bool f = itunesdb_find_track_art(NULL, songs[i], &art);
+        const bool g = f && itunesdb_find_large_of(songs[i], &art, &l);
+        fprintf(rv, "REVIEW larger copy of song %d: %s %dx%d (frame %dx%d)\n", i,
+               g ? "kept" : "none", l.width, l.height, art.width, art.height);
+    }
+    fclose(rv);
+}
+/* what a build with B1 left: every song recorded as having no cover, the
+   making whole */
+static void rv_stuck(void)
+{
+    large_left_out("old-large-1");
+    CHECK(making_begin());
+    for (int i = 0; i < 3; i++)
+    {
+        const uint64_t hash = itunesdb_path_hash(songs[i]);
+        CHECK(itunesdb_old_cover(hash, 1000));
+        struct itunesdb_song_cover song = {
+            .path = hash, .size = 5000, .mtime = 1000,
+            .album = itunesdb_album_key("Test Album", "Test Band", songs[i]),
+        };
+        CHECK_EQ(itunesdb_song_put(&song, NULL, 0), 1);
+    }
+    itunesdb_covers_end(COVERS_WHOLE);
+    CHECK(is_dir(ASIDE));
+    CHECK_EQ(itunesdb_covers_old(), 3);
+}
+static void rv_stuck_boot(void)
+{
+    boot_quiet();
+    CHECK_EQ(itunesdb_covers_old(), 3);
+    CHECK_EQ(make_old(COVERS_WHOLE), 3);
+    CHECK(!is_dir(ASIDE));
+    check_large_made(false);
+}
+
 /* A folder this boot's index doesn't show, as when a boot's load stopped before
    the index: the menu can't tell that none is needed, and keeps it. */
 static void aside_not_shown(void)
@@ -2979,6 +3206,29 @@ static const struct phase phases[] = {
     { "F4: the menu after a file changed", stale_menu, true },
     { "F4: the menu after a file changed, collected", stale_menu_collected,
       true },
+    { "larger frames up to 320x240, left out", large_left_out_1, true },
+    { "larger frames up to 320x240: a making cut", large_cut_boot, false },
+    { "larger frames up to 320x240: made", large_made_boot, false },
+    { "larger frames up to 320x240: Rebuild again", large_again_boot, false },
+    { "larger frames of wide covers, left out", large_left_out_2, true },
+    { "larger frames of wide covers: a making cut", large_cut_boot, false },
+    { "larger frames of wide covers: made", large_made_boot, false },
+    { "larger frames of wide covers: Rebuild again", large_again_boot, false },
+    { "larger frames of other shapes, left out", large_left_out_3, true },
+    { "larger frames of other shapes: a making cut", large_cut_boot, false },
+    { "larger frames of other shapes: made", large_made_boot, false },
+    { "larger frames of other shapes: Rebuild again", large_again_boot, false },
+    { "larger frames too high, left out", large_left_out_4, true },
+    { "larger frames too high: a making cut", large_cut_boot, false },
+    { "larger frames too high: made", large_made_boot, false },
+    { "larger frames too high: Rebuild again", large_again_boot, false },
+    { "larger frames that can't be read", large_unread, true },
+    { "RV new version while waiting", rv_wait, true },
+    { "RV new version while waiting: boot, sync", rv_wait_boot, false },
+    { "RV new version after the sync: boot, cut", rv_left_boot, false },
+    { "RV new version after the cut: made", rv_made_boot, false },
+    { "RV a build with B1 left it stuck", rv_stuck, true },
+    { "RV a build with B1 left it stuck: boot", rv_stuck_boot, false },
     { "a folder the index doesn't show", aside_not_shown, true },
     { "no memory for both sets: every cover came", short_all_came, true },
     { "no memory for both sets: every cover came: boot", short_all_came_boot,

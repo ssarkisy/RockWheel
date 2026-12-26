@@ -184,6 +184,7 @@ static const char *const outcome_names[] = {
 #define WANT_NOTES 4
 #define NOTES_TEXT 1024
 #define WANT_COVERS 16
+#define WANT_LARGES 8
 /* a "meta" line's fields: the path, title, artist, album, album artist,
    year, plays and rating */
 #define META_FIELDS 8
@@ -218,6 +219,8 @@ static struct {
         int video, format, offset, x, y, w, h, reads;
     } video_covers[WANT_COVERS];
     int nvideo_covers;
+    struct { char path[MAX_PATH]; int x, y, w, h; } larges[WANT_LARGES];
+    int nlarges;
     int known;          /* the outcome of a failure left as it is, or 0 */
     char why[512];
 } want;
@@ -315,6 +318,15 @@ static void read_expect(const char *dir)
             if (sscanf(arg, "%d %d %d %d %d %d %d %d", &c->video, &c->format,
                        &c->offset, &c->x, &c->y, &c->w, &c->h, &c->reads) != 8)
                 exit(2);
+        }
+        else if (!strcmp(line, "large") && want.nlarges < WANT_LARGES)
+        {
+            typeof(want.larges[0]) *l = &want.larges[want.nlarges++];
+            char *at = strchr(arg, '\t');
+            if (!at || sscanf(at, "%d %d %d %d", &l->x, &l->y, &l->w, &l->h)
+                       != 4)
+                exit(2);
+            snprintf(l->path, sizeof(l->path), "%.*s", (int)(at - arg), arg);
         }
         else if (!strcmp(line, "meta") && want.nmeta < WANT_META)
         {
@@ -809,6 +821,106 @@ static bool cover_reads(const struct video_frame *f)
     return p;
 }
 
+#ifdef ITUNESDB_ART_SHAPE
+/* What the slideshow and the pane make of that cover, whose picture as loaded
+   is at pixels: shrunk in place as into another room; and the index's frame,
+   from the disk and from memory, without its padding. */
+static void check_shape(const char *path, const struct itunesdb_art *art,
+                        struct itunesdb_large_art large, fb_data *pixels)
+{
+    static fb_data apart[LARGE_PIXELS], box[96 * 96], frame[200 * 200];
+    const int fw = large.width, fh = large.height;
+    int w, h;
+    itunesdb_art_shape(path, art, &w, &h);
+    CHECK_EQ(w, MIN(fw, 240));
+    CHECK_EQ(h, fw > 240 ? fh * 240 / fw : fh);
+    if (fw > 240)
+        scale_frame(pixels, fw, fh, apart, w, h, false);
+    else
+        memcpy(apart, pixels, w * h * sizeof(fb_data));
+    itunesdb_shrink_large_art(&large, pixels);
+    CHECK_EQ(large.width, w);
+    CHECK_EQ(large.height, h);
+    CHECK(!memcmp(apart, pixels, w * h * sizeof(fb_data)));
+    CHECK_EQ(itunesdb_load_art_rows(art, 0, 200, frame), sizeof(frame));
+    for (int k = 0; k < 2; k++)
+    {
+        struct bitmap bm = { .width = 96, .height = 96, .data = (void *)box };
+        const struct bitmap src = { .width = 200, .height = 200,
+                                    .data = (void *)frame };
+        CHECK((k ? itunesdb_scale_art_picture(&src, w, h, &bm,
+                                              sizeof(bm) + sizeof(box))
+                 : itunesdb_load_art_picture(art, w, h, &bm,
+                                             sizeof(bm) + sizeof(box))) > 0);
+        CHECK_EQ(MAX(bm.width, bm.height), 96);
+        CHECK(abs(bm.width * h - bm.height * w) <= MAX(w, h) / 2);
+        for (int i = 0; i < bm.width * bm.height; i++)
+            CHECK_EQ(box[i] & 0xffe0, 0x3000);  /* of no white */
+    }
+}
+
+/* Of any picture as Finder fits it into both frames, the part of the 200 px
+   one that is taken has none of its padding. */
+static void check_middle(void)
+{
+    static const fb_data frame[200 * 200];
+    check_case = "the frame's middle";
+    for (int a = 100; a <= 1000; a++)
+        for (int k = 0; k < 2; k++)
+        {
+            /* the longer side 1000 */
+            const int pw = k ? a : 1000, ph = k ? 1000 : a;
+            const int by = MAX(pw * 3, ph * 4);     /* into 320x240 */
+            int w = (pw * 960 * 2 + by) / (2 * by);
+            int h = (ph * 960 * 2 + by) / (2 * by);
+            const int iw = MAX((pw + 2) / 5, 1), ih = MAX((ph + 2) / 5, 1);
+            const int x = (200 - iw) / 2, y = (200 - ih) / 2;
+            large_shape(&w, &h);
+            int fw = 200, fh = 200;
+            const int at = frame_middle(frame, w, h, &fw, &fh) - frame;
+            const bool in = at % 200 >= x && at % 200 + fw <= x + iw
+                            && at / 200 >= y && at / 200 + fh <= y + ih;
+            CHECK(in && fw >= iw - 2 && fh >= ih - 2);
+        }
+}
+#endif
+
+/* The larger frame of a song's cover, against "large"'s: its picture, whole
+   and alone, and its band by band as a car takes it; and the index's own
+   frame, there whatever its shape. */
+static void check_large(int n)
+{
+    static fb_data pixels[LARGE_PIXELS], band[LARGE_PIXELS];
+    const typeof(want.larges[0]) *l = &want.larges[n];
+    struct itunesdb_large_art large;
+    struct itunesdb_art art;
+    CHECK(itunesdb_find_art(l->path, &art));
+    CHECK_EQ(art.width, 200);
+    CHECK_EQ(art.height, 200);
+    const bool found = itunesdb_find_large_art(l->path, &large);
+    CHECK_EQ(found, l->w > 0);
+    if (!found || !l->w)
+        return;
+    CHECK_EQ(large.x, l->x);
+    CHECK_EQ(large.y, l->y);
+    CHECK_EQ(large.width, l->w);
+    CHECK_EQ(large.height, l->h);
+    CHECK_EQ(large.pitch, 320);
+    if (large.width != l->w || large.height != l->h)
+        return;
+    const int bytes = l->w * l->h * sizeof(fb_data);
+    CHECK_EQ(itunesdb_load_large_art(&large, pixels), bytes);
+    for (int i = 0; i < l->w * l->h; i++)
+        CHECK_EQ(pixels[i], 0x3000 + ((l->y + i / l->w) >> 3));
+    for (int y = 0; y < l->h; y += 16)
+        CHECK(itunesdb_load_large_art_rows(&large, y, MIN(16, l->h - y),
+                                           band + y * l->w) > 0);
+    CHECK(!memcmp(band, pixels, bytes));
+#ifdef ITUNESDB_ART_SHAPE
+    check_shape(l->path, &art, large, pixels);
+#endif
+}
+
 /* The covers of the videos listed, against "video-cover"'s; returns their
    frames' hash. */
 static uint32_t video_covers_as_wanted(void)
@@ -1052,6 +1164,8 @@ static int run_case(const char *dir, const char *name)
         CHECK_EQ(videos_listed(), want.videos);
     if (want.covers >= 0)
         CHECK_EQ(itunesdb_art_count(), want.covers);
+    for (int i = 0; i < want.nlarges; i++)
+        check_large(i);
     for (int i = 0; i < want.nplaylists; i++)
         check_playlist(i);
     for (int i = 0; i < want.nunwritten; i++)
@@ -1282,6 +1396,9 @@ int main(int argc, char **argv)
     const char *root = argv[1];
 
     files_boot_checks(root);
+#ifdef ITUNESDB_ART_SHAPE
+    check_middle();
+#endif
     if (check_failed)
         return 1;
 

@@ -36,7 +36,9 @@
  * side, with room every way, as stock's; on the Video and the iPod photo the
  * larger frame of the album's cover (itunesdb_find_large_of()), Finder's or
  * Updating Library's, as high as the screen, 240 or 176 px, with room only
- * across; so is Updating Library's on the classic. Else the frame the menus
+ * across; so is Updating Library's on the classic. A wide cover is as wide
+ * and less high, between bands of the pane's ground above and below, the
+ * Video's 320 px of it shrunk. Else the frame the menus
  * show, the Video's 200 px, the classic's 128 px or the photo's 140 px:
  * one with less room than a leg moves across all it has, one narrower than
  * the pane stands in its middle, between bands of the pane's ground.
@@ -641,6 +643,19 @@ static bool picture_load(int32_t song, fb_data *pixels, int *width,
         large.reduced = false;
         large.width = large.width / 3 * 4;
         large.height = large.height / 3 * 4;
+    }
+#endif
+#ifdef ITUNESDB_ART_SHAPE
+    /* a wide one is shrunk where it is loaded */
+    if (found && large.width > SIDE && large.height > 0
+        && large.width * large.height <= SLOT_PIXELS)
+    {
+        if (itunesdb_load_large_art(&large, pixels) <= 0)
+            return false;
+        itunesdb_shrink_large_art(&large, pixels);
+        *width = large.width;
+        *height = large.height;
+        return true;
     }
 #endif
     if (found && large.width > 0 && large.height > 0

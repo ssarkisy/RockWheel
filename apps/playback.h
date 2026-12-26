@@ -58,6 +58,10 @@ struct bitmap *playback_current_largest_art_of(long *tagcache_idx);
 struct bitmap *playback_largest_art_at(int offset, const char *path);
 #endif
 uint32_t playback_current_cover_colour(void);
+/* The size of the picture in the frame of the user's current track's cover
+   (itunesdb_art_shape(), where there is one), without the disk; false where
+   playback_current_largest_art() has no track, or for no cover. */
+bool playback_current_cover_shape(int *w, int *h);
 /* Why the user's current track has no cover, its picture being in a format
    that isn't shown (enum itunesdb_cover_reason): of the track a skip is on its
    way to if that isn't in the buffer. 0 for a cover, or none. */

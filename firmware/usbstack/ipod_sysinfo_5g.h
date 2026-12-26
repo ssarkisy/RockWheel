@@ -1,7 +1,7 @@
 /* Made by tools/ipod_sysinfo_template.py from the SysInfoExtended of
    an iPod Video 5.5G with Apple's firmware 1.3, as its disk mode gave
-   it, with the photo format 1024 added to the album art's; @SERIAL@,
-   @GUID@ and @RAM@ are the iPod's own. */
+   it, with the photo format 1024 added to the album art's, BackColor in
+   Rotation's place; @SERIAL@, @GUID@ and @RAM@ are the iPod's own. */
 static const char ipod_xml_template[] =
 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 "<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -273,8 +273,8 @@ static const char ipod_xml_template[] =
 "<false/>\n"
 "<key>AlignRowBytes</key>\n"
 "<true/>\n"
-"<key>Rotation</key>\n"
-"<integer>0</integer>\n"
+"<key>BackColor</key>\n"
+"<string>FFFFFFFF</string>\n"
 "</dict>\n"
 "</array>\n"
 "<key>PodcastsSupported</key>\n"

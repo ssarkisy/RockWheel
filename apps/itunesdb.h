@@ -505,6 +505,19 @@ int itunesdb_load_large_art(const struct itunesdb_large_art *art,
    time, for a car's cover; the bytes, or -1. */
 int itunesdb_load_large_art_rows(const struct itunesdb_large_art *art,
                                  int y, int rows, void *pixels);
+#ifdef IPOD_VIDEO
+/* The iPod Video's 1024 has a cover wider than high up to 320 pixels wide, and
+   Finder pads it to the square 200 px frame with white. */
+#define ITUNESDB_ART_SHAPE
+/* Shrinks the picture load() gave into pixels to ITUNESDB_LARGE_SIDE wide at
+   most, in place, its new size in art. It yields. */
+void itunesdb_shrink_large_art(struct itunesdb_large_art *art, void *pixels);
+/* The size of the picture in Finder's square frame at art, without its
+   padding, at that width: of its larger frame, whose record is read from the
+   disk; art's own size for one without, or a cover made here. */
+void itunesdb_art_shape(const char *path, const struct itunesdb_art *art,
+                        int *w, int *h);
+#endif
 
 /* The covers of songs Finder made none for, made on Updating Library in
    Finder's forms: the 200 px frame, its slide and the large picture. They are
@@ -814,6 +827,13 @@ int itunesdb_load_art_rows(const struct itunesdb_art *art, int y, int rows,
 
 /* The same from a cover already in memory, such as one in the buffer. */
 int itunesdb_scale_art(const struct bitmap *src, struct bitmap *bm, int max_size);
+#ifdef ITUNESDB_ART_SHAPE
+/* Both, of the picture alone, pw by ph as itunesdb_art_shape() gives it. */
+int itunesdb_load_art_picture(const struct itunesdb_art *art, int pw, int ph,
+                              struct bitmap *bm, int max_size);
+int itunesdb_scale_art_picture(const struct bitmap *src, int pw, int ph,
+                               struct bitmap *bm, int max_size);
+#endif
 
 /* Both, for a cover shown small, as in an album's header: shrunk to half its
    size or less, each pixel the mean of those of the frame it covers, rather
