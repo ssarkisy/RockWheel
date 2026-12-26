@@ -249,6 +249,18 @@ int usb_drv_lines(void);
  *   number
  * thus in all mode, the frame number can be interpreted as the current millisecond *in USB time*. */
 int usb_drv_get_frame_number(void);
+#if CONFIG_USBOTG == USBOTG_DESIGNWARE
+/* An isochronous endpoint moves packets on microframes of one parity; for one
+ * the host doesn't seem to serve, the other is tried from now on, until the
+ * endpoint's next setup. From a thread or the tick's interrupt. */
+void usb_drv_iso_other_parity(int endpoint, bool send);
+#else
+static inline void usb_drv_iso_other_parity(int endpoint, bool send)
+{
+    (void)endpoint;
+    (void)send;
+}
+#endif
 #endif
 
 /* batched request api is for workloads that perform very high-frequency,

@@ -651,49 +651,53 @@ static void conn_fill(int x, int y, int w, int h)
     fill(x, y, w, h, rgb(CC_CONN_INK));
 }
 
-/* The 30-pin dock connector seen from above, in black on the disc: its tip
-   with a lit top edge and its sides drawn in, the head with its slot, the
+/* The 30-pin dock connector seen from above, in black on the disc whose
+   middle is at mx, my, its CC_ numbers those of the USB screens' disc: its
+   tip with a lit top edge and its sides drawn in, the head with its slot, the
    collar, and the cable or, once it may be unplugged, an arrow down */
-static void connector(bool arrow)
+static void connector(int mx, int my, bool arrow)
 {
+    const int ox = mx - CC_DISC_CX, oy = my - CC_DISC_CY;
     const struct col ink = rgb(CC_CONN_INK);
-    conn_fill(CC_TIP_X, CC_TIP_Y, CC_TIP_W, CC_TIP_H);
-    for (int x = CC_TIP_X + 1; x < CC_TIP_X + CC_TIP_W - 1; x++)
-        blend(x, CC_TIP_Y - 1, mix(disc_at(CC_DISC_CY, CC_TIP_Y - 1), WHITE, 2253), 3277); /* .55, .8 */
-    for (int y = CC_TIP_Y + 1; y < CC_TIP_Y + CC_TIP_H; y++)
+    const int tip_x = CC_TIP_X + ox, tip_y = CC_TIP_Y + oy;
+    conn_fill(tip_x, tip_y, CC_TIP_W, CC_TIP_H);
+    for (int x = tip_x + 1; x < tip_x + CC_TIP_W - 1; x++)
+        blend(x, tip_y - 1, mix(disc_at(my, tip_y - 1), WHITE, 2253), 3277); /* .55, .8 */
+    for (int y = tip_y + 1; y < tip_y + CC_TIP_H; y++)
     {
-        const fb_data side = near565(mix(ink, disc_at(CC_DISC_CY, y), 1638)); /* 0.40 */
-        *FBADDR(CC_TIP_X + CC_TIP_SIDE, y) = side;
-        *FBADDR(CC_TIP_X + CC_TIP_W - 1 - CC_TIP_SIDE, y) = side;
+        const fb_data side = near565(mix(ink, disc_at(my, y), 1638)); /* 0.40 */
+        *FBADDR(tip_x + CC_TIP_SIDE, y) = side;
+        *FBADDR(tip_x + CC_TIP_W - 1 - CC_TIP_SIDE, y) = side;
     }
-    conn_fill(CC_HEAD_X, CC_HEAD_Y, CC_HEAD_W, CC_HEAD_H);
+    conn_fill(CC_HEAD_X + ox, CC_HEAD_Y + oy, CC_HEAD_W, CC_HEAD_H);
     /* the slot: an outline without corners in the disc's colour half
        through, a line in its middle */
-    const struct col line = mix(disc_at(CC_DISC_CY, CC_SLOT_Y + CC_SLOT_H / 2), ink, 1434); /* 0.35 */
-    fill(CC_SLOT_X + 1, CC_SLOT_Y, CC_SLOT_W - 2, 1, line);
-    fill(CC_SLOT_X + 1, CC_SLOT_Y + CC_SLOT_H - 1, CC_SLOT_W - 2, 1, line);
-    fill(CC_SLOT_X, CC_SLOT_Y + 1, 1, CC_SLOT_H - 2, line);
-    fill(CC_SLOT_X + CC_SLOT_W - 1, CC_SLOT_Y + 1, 1, CC_SLOT_H - 2, line);
-    fill(CC_DISC_CX - CC_SLOT_MID_W / 2, CC_SLOT_Y + CC_SLOT_H / 2, CC_SLOT_MID_W, 1,
+    const int slot_x = CC_SLOT_X + ox, slot_y = CC_SLOT_Y + oy;
+    const struct col line = mix(disc_at(my, slot_y + CC_SLOT_H / 2), ink, 1434); /* 0.35 */
+    fill(slot_x + 1, slot_y, CC_SLOT_W - 2, 1, line);
+    fill(slot_x + 1, slot_y + CC_SLOT_H - 1, CC_SLOT_W - 2, 1, line);
+    fill(slot_x, slot_y + 1, 1, CC_SLOT_H - 2, line);
+    fill(slot_x + CC_SLOT_W - 1, slot_y + 1, 1, CC_SLOT_H - 2, line);
+    fill(mx - CC_SLOT_MID_W / 2, slot_y + CC_SLOT_H / 2, CC_SLOT_MID_W, 1,
          mix(line, ink, 1229)); /* 0.3 */
-    conn_fill(CC_COLLAR_X, CC_COLLAR_Y, CC_COLLAR_W, CC_COLLAR_H);
+    conn_fill(CC_COLLAR_X + ox, CC_COLLAR_Y + oy, CC_COLLAR_W, CC_COLLAR_H);
     if (!arrow)
     {
-        conn_fill(CC_CABLE_X, CC_CABLE_Y, CC_CABLE_W, CC_CABLE_H);
+        conn_fill(CC_CABLE_X + ox, CC_CABLE_Y + oy, CC_CABLE_W, CC_CABLE_H);
         return;
     }
-    conn_fill(CC_SHAFT_X, CC_SHAFT_Y, CC_SHAFT_W, CC_SHAFT_H);
+    conn_fill(CC_SHAFT_X + ox, CC_SHAFT_Y + oy, CC_SHAFT_W, CC_SHAFT_H);
     /* the arrow's head, 4x4 samples a pixel: its axis the middle of the
        connector's column */
-    const int axis = CC_DISC_CX * 64 + 32, h6 = CC_ARROW_H * 64;
-    for (int y = CC_ARROW_Y; y < CC_ARROW_Y + CC_ARROW_H; y++)
+    const int axis = mx * 64 + 32, h6 = CC_ARROW_H * 64, arrow_y = CC_ARROW_Y + oy;
+    for (int y = arrow_y; y < arrow_y + CC_ARROW_H; y++)
     {
         for (int x = (axis - CC_ARROW_W / 2) / 64 - 1; x <= (axis + CC_ARROW_W / 2) / 64 + 1; x++)
         {
             int n = 0;
             for (int sy = 0; sy < 4; sy++)
             {
-                const int t = y * 64 + sy * 16 + 8 - CC_ARROW_Y * 64;
+                const int t = y * 64 + sy * 16 + 8 - arrow_y * 64;
                 for (int sx = 0; sx < 4; sx++)
                     n += iabs(x * 64 + sx * 16 + 8 - axis) * 2 * h6 <= CC_ARROW_W * (h6 - t);
             }
@@ -969,7 +973,7 @@ void classic_usb_draw(const char *name, int name_font, int name_x, int level, bo
     if (arrows >= 0)
         sync_arrows(CC_DISC_CX, CC_DISC_CY, arrows);
     else
-        connector(ejected);
+        connector(CC_DISC_CX, CC_DISC_CY, ejected);
     text_centred(head, head_font, CC_HEAD_TOP, CC_WORDS_INK);
     if (sub)
         text_centred(sub, sub_font, CC_SUB_TOP, CC_SUB_INK);
@@ -982,7 +986,7 @@ void classic_usb_disc_redraw(int arrows)
     if (arrows >= 0)
         sync_arrows(disc_mx, disc_my, arrows);
     else
-        connector(false);
+        connector(disc_mx, disc_my, false);
     lcd_update_rect(disc_mx - SYNC_REACH, disc_my - SYNC_REACH, 2 * SYNC_REACH,
                     2 * SYNC_REACH);
 }
@@ -1033,16 +1037,16 @@ static void mask_over(const unsigned char *m, int w, int h, int x0, int y0,
 
 /* the car on the disc whose middle is at mx, my, front on: the line of
    light over its roof, then its body in the connector's black; or the
-   library's sign, the sync arrows at step arrows; or the dock connector's
-   arrow, in its own place on the disc in its own. The disc's middle kept
-   for classic_usb_disc_redraw() */
+   library's sign, the sync arrows at step arrows; or the dock connector,
+   with its cable for the USB DAC's or its arrow for the eject's. The disc's
+   middle kept for classic_usb_disc_redraw() */
 static void car(int mx, int my, enum classic_sign sign, int arrows)
 {
     disc_mx = mx;
     disc_my = my;
-    if (sign == CLASSIC_SIGN_EJECTED)
+    if (sign == CLASSIC_SIGN_EJECTED || sign == CLASSIC_SIGN_DAC)
     {
-        connector(true);
+        connector(mx, my, sign == CLASSIC_SIGN_EJECTED);
         return;
     }
     if (sign == CLASSIC_SIGN_LIBRARY)
@@ -1313,8 +1317,8 @@ static void c5g_track(int percent)
                    (C5G_TRACK_W * MIN(MAX(percent, 0), 100) + 50) / 100);
 }
 
-void classic5g_car_draw(int level, int arrows, const char *line0, const char *line1,
-                        int font, int percent, const char *count, int count_font)
+void classic5g_car_draw(int level, enum classic_sign sign, int arrows, const char *line0,
+                        const char *line1, int font, int percent, const char *count, int count_font)
 {
     cpu_boost(true);
     c5g_look = &c5g_looks[ui_theme_dark() ? 1 : 0];
@@ -1326,8 +1330,7 @@ void classic5g_car_draw(int level, int arrows, const char *line0, const char *li
     int top = C5G_TOP + (LCD_HEIGHT - C5G_TOP - block) / 2;
     top -= library_count_lift(top + block, count_font);
     disc(LCD_WIDTH / 2, top + CC_DISC_R);
-    car(LCD_WIDTH / 2, top + CC_DISC_R, arrows >= 0 ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
-        arrows);
+    car(LCD_WIDTH / 2, top + CC_DISC_R, sign, arrows);
     const int words = top + 2 * CC_DISC_R + C5G_WORDS_GAP + C5G_CAPS_FOOT + 1 - pf->ascent;
     text_centred(line0, font, words, c5g_look->ink);
     if (line1)

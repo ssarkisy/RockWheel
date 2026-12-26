@@ -103,13 +103,19 @@
 #define USB_FIREWIRE_HANDLING
 #endif
 
-/* RockWheel's USB row (Settings > Connections > USB): Sync, Charge Only or
- * Ask Every Time, the question at a computer's connection and the charging
- * screen, which follows an eject too (apps/gui/usb_screen.c): with the
- * iPod's own mass storage, and in the iPods' simulator, to be seen */
+/* RockWheel's USB row (Settings > Connections > USB): Sync, Charge Only,
+ * Ask Every Time or USB DAC, the question at a computer's connection and the
+ * charging screen, which follows an eject too (apps/gui/usb_screen.c): with
+ * the iPod's own mass storage, and in the iPods' simulator, to be seen */
 #if defined(HAVE_USB_POWER) && defined(IPOD_ARCH) && !defined(BOOTLOADER) \
     && defined(USB_IPOD_IDENTITY) && (defined(HAVE_USBSTACK) || defined(SIMULATOR))
 #define HAVE_USB_ASK
+#endif
+
+/* That row's USB DAC: a computer plays its sound through the iPod
+ * (usb_audio.c), which is a sound card alone, without its disk */
+#if defined(HAVE_USB_ASK) && (defined(USB_ENABLE_AUDIO) || defined(SIMULATOR))
+#define HAVE_USB_DAC
 #endif
 
 /* The disk's buffers come out of the audio buffer (usb_storage.c). While a
@@ -167,8 +173,9 @@ enum
     USB_MODE_ADB
 #else
     /* Ask Every Time: charge-only until the question at a computer's
-       connection is answered with Sync (HAVE_USB_ASK) */
-    USB_MODE_ASK
+       connection is answered with Sync or USB DAC (HAVE_USB_ASK) */
+    USB_MODE_ASK,
+    USB_MODE_DAC, /* HAVE_USB_DAC */
 #endif
 };
 
@@ -384,9 +391,10 @@ bool usb_storage_moved_within(long ticks);
 #ifdef HAVE_USB_ASK
 /* The connections since boot in which a computer had the iPod in charge-only
  * by the USB row (Charge Only, Sync with a button held, or Ask Every Time not
- * yet answered) and chose configuration 1, for the UI to show its screen
- * once each (SYS_USB_CHARGE_HOST); 0 while there is none. Not a car, nor the
- * charge-only that follows an eject. From any thread. */
+ * yet answered) or as the USB DAC, and chose configuration 1, for the UI to
+ * show its screen once each (SYS_USB_CHARGE_HOST); 0 while there is none. Not
+ * a car, nor the charge-only that follows an eject or the USB DAC's screen
+ * left. From any thread. */
 unsigned int usb_charge_host(void);
 /* that connection waits for Ask Every Time's answer */
 bool usb_charge_host_asks(void);
@@ -397,6 +405,41 @@ void usb_offer_disk(void);
  * the session as an unplug does (SYS_USB_DISCONNECTED). Asked from the USB
  * screen; nothing if the session is no longer so by then. */
 void usb_hand_back(void);
+#ifdef HAVE_USB_DAC
+/* The connection as the USB DAC's. The driver has the output and its buffers
+ * only once the UI has stopped playback and said so (usb_audio_output_free()),
+ * and loses them with each of the host's configurations. */
+enum usb_dac
+{
+    USB_DAC_NONE,       /* the connection isn't the USB DAC's, or none is */
+    USB_DAC_CONNECTING, /* no computer has configured it yet */
+    USB_DAC_WAITS,      /* for the output */
+    USB_DAC_ON,
+};
+/* from any thread */
+enum usb_dac usb_dac(void);
+/* Ask Every Time answered USB DAC: by a soft reconnect, for this connection */
+void usb_offer_dac(void);
+/* the USB DAC over with the cable still in, by a soft reconnect in
+ * charge-only, which shows no screen of its own */
+void usb_end_dac(void);
+
+/* The driver itself (usb_audio.c), from the UI thread.
+ * In USB_DAC_WAITS, playback stopped and the audio buffer given back: the
+ * driver takes its buffers, about 130 KB, on the USB thread, and plays the
+ * host's stream. Asked again while it waits, as a post can be lost with a
+ * configuration; it goes on waiting without the memory
+ * (usb_audio_get_alloc_failed()). */
+void usb_audio_output_free(void);
+bool usb_audio_get_alloc_failed(void);
+/* true, once, for a volume the host asked for, in SOUND_VOLUME's units and
+ * within Volume Limit, for the caller to set */
+bool usb_audio_take_volume(int *volume);
+/* The host's mute silences its stream and leaves the volume as it is, until
+ * the host lifts it, the user does, or the connection ends */
+bool usb_audio_get_muted(void);
+void usb_audio_unmute(void);
+#endif
 #ifdef HAVE_USBSTACK
 /* a host's choice of a configuration (0 none), on the USB thread
  * (usb_core.c) */
@@ -434,14 +477,16 @@ void usb_set_serial(bool enable);
 bool usb_get_serial(void);
 #endif
 
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
 /* Select when the USB Audio (DAC) function is active. Values follow the
  * usb_audio setting: 0 never, 1 always, 2 while charge-only, 3 while
- * mass-storage. Native targets use the usbstack driver; hosted targets
- * (HiBy) drive their configfs gadget. */
+ * mass-storage. Hosted targets (HiBy) drive their configfs gadget. */
 void usb_set_audio(int value);
+#endif
 
-/* true while host-PCM (USB-DAC) playback is active */
+#if defined(HAVE_USB_DAC) || defined(HAVE_HOST_USB_AUDIO)
+/* true while host-PCM (USB-DAC) playback is active: the driver holds the
+ * output and its buffers, and no other playback starts */
 bool usb_audio_get_active(void);
 #endif
 

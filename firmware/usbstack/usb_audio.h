@@ -18,6 +18,7 @@
 #ifndef USB_AUDIO_H
 #define USB_AUDIO_H
 
+#include "usb.h"
 #include "usb_ch9.h"
 #include "usb_class_driver.h"
 
@@ -29,20 +30,14 @@
  * Relevant specifications are USB 2.0 and USB Audio Class 1.0.
  */
 
+/* What the UI needs of it is in usb.h (HAVE_USB_DAC) */
+
 /*
  * usb_audio_get_playing():
  *
- * Returns playing/not playing status of usbaudio.
+ * Whether the host has its stream open.
  */
 bool usb_audio_get_playing(void);
-
-/*
- * usb_audio_get_alloc_failed():
- *
- * Return whether the buffer allocation succeeded (0)
- * or failed (1).
- */
-bool usb_audio_get_alloc_failed(void);
 
 /*
  * usb_audio_get_playback_sampling_frequency():
@@ -154,8 +149,6 @@ int usb_audio_get_frames_dropped(void);
  * Return current audio volume in db
  */
 int usb_audio_get_cur_volume(void);
-
-bool usb_audio_get_active(void);
 
 extern struct usb_class_driver usb_cdrv_audio;
 

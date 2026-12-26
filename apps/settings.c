@@ -112,6 +112,11 @@ static uint32_t failed_crc;
 /* global_status.volume as .resume.cfg has it or had it at boot, or as its
    write failed (as failed_crc). */
 static int status_volume;
+#ifdef HAVE_USB_DAC
+static int held_volume; /* settings_hold_volume()'s */
+#endif
+/* the volume the files get: global_status's, or the one held */
+static const int *volume_to_write = &global_status.volume;
 /* True after a settings_save() until flush_config_block_callback() runs. */
 static bool config_pending;
 static long next_status_update_tick;
@@ -807,6 +812,16 @@ static bool settings_write_config(struct fw *w, int options)
         const struct settings_list *setting = &settings[i];
         if (!setting->cfg_name || (setting->flags & F_DEPRECATED))
             continue;
+#ifdef HAVE_USB_DAC
+        struct settings_list held;
+        if (setting->setting == &global_status.volume
+            && volume_to_write == &held_volume)
+        {
+            held = *setting;
+            held.setting = &held_volume;
+            setting = &held;
+        }
+#endif
         /* A theme's names, font and colours come from its table, not the
            file, so a firmware without the theme reads Classic's there. */
         if (global_settings.ui_theme != UI_THEME_CLASSIC
@@ -917,7 +932,7 @@ static void flush_global_status_callback(void)
         DEBUGF("Writing system_status to disk\n");
         logf("Writing system_status to disk");
 
-        const int volume = global_status.volume;
+        const int volume = *volume_to_write;
         settings_save_file(RESUMEFILE, FW_KEEP, SETTINGS_SAVE_RESUMEINFO);
         status_volume = volume;
     }
@@ -1025,7 +1040,7 @@ void settings_flush_first(void)
    (register_storage_idle_func_soon()). */
 static bool settings_unsaved(void)
 {
-    if (global_status.volume != status_volume)
+    if (*volume_to_write != status_volume)
         return true;
 #ifdef HAVE_CONTROL_CENTER
     if (control_center_unsaved())
@@ -1034,6 +1049,22 @@ static bool settings_unsaved(void)
     const uint32_t crc = settings_crc();
     return crc != user_settings_crc && crc != failed_crc;
 }
+
+#ifdef HAVE_USB_DAC
+void settings_hold_volume(bool on)
+{
+    if (on)
+    {
+        held_volume = global_status.volume;
+        volume_to_write = &held_volume;
+    }
+    else
+    {
+        global_status.volume = held_volume;
+        volume_to_write = &global_status.volume;
+    }
+}
+#endif
 
 int settings_save(void)
 {
@@ -1587,7 +1618,7 @@ void settings_apply(bool read_disk)
     || defined(HAVE_USB_ASK)
     usb_set_mode(global_settings.usb_mode);
 #endif
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
     usb_set_audio(global_settings.usb_audio);
 #endif
 #if defined(HAVE_GENERAL_PURPOSE_LED)

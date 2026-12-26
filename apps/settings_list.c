@@ -3271,7 +3271,7 @@ const struct settings_list settings[] = {
     ), /* CHOICE_SETTING( usb_keypad_mode ) */
 #endif
 
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
     CHOICE_SETTING(0, usb_audio, LANG_USB_DAC, 0, "usb-dac", "never,always,while_charge_only,while_mass_storage", usb_set_audio, 4,
         ID2P(LANG_NEVER), ID2P(LANG_ALWAYS), ID2P(LANG_WHILE_USB_CHARGE_ONLY), ID2P(LANG_WHILE_MASS_STORAGE_USB_ONLY)),
 #endif
@@ -3561,15 +3561,22 @@ const struct settings_list settings[] = {
                    "Performance"),
 #endif
 #ifdef HAVE_USB_ASK
-    /* USB: Sync, the default, as a stock iPod; Charge Only; or Ask Every Time,
+    /* USB: Sync, the default, as a stock iPod; Charge Only; Ask Every Time,
        charge-only until the question at a computer's connection is answered
-       (usb_screen.c). Its list has a hint for each value (option_select.c);
-       applied as a value is chosen */
+       (usb_screen.c); or USB DAC, a sound card without the disk. Its list has
+       a hint for each value (option_select.c); applied as a value is
+       chosen */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                    usb_mode, LANG_USB_ROW, USB_MODE_MASS_STORAGE, "usb mode",
+#ifdef HAVE_USB_DAC
+                   "mass storage,charge,ask,dac", usb_set_mode, 4,
+                   ID2P(LANG_USB_SYNC), ID2P(LANG_USB_CHARGE_ONLY),
+                   ID2P(LANG_USB_ASK), ID2P(LANG_USB_DAC_MODE)),
+#else
                    "mass storage,charge,ask", usb_set_mode, 3,
                    ID2P(LANG_USB_SYNC), ID2P(LANG_USB_CHARGE_ONLY),
                    ID2P(LANG_USB_ASK)),
+#endif
 #elif !defined(SIMULATOR) && !defined(USB_NONE) && (defined(HAVE_USB_ADB) || defined(HAVE_USB_POWER))
     CHOICE_SETTING(0,
                    usb_mode,

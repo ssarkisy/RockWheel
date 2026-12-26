@@ -265,6 +265,9 @@ static void note_plain_end(int how)
         [USB_FALLBACK_CAR]       = "Car changed",
         [USB_FALLBACK_EJECTED]   = "ejected",
         [USB_FALLBACK_SYNC]      = "Sync chosen",
+#ifdef HAVE_USB_DAC
+        [USB_FALLBACK_DAC]       = "the USB DAC",
+#endif
 #ifdef USB_SILENT_RECONNECT
         [USB_FALLBACK_SILENT]    = "the bus silent",
 #endif
@@ -319,7 +322,11 @@ void usb_fallback_ended(int how)
     if (plain)
     {
         note_plain_end(how);
-        if (how == USB_FALLBACK_UNPLUGGED || how == USB_FALLBACK_CAR)
+        if (how == USB_FALLBACK_UNPLUGGED || how == USB_FALLBACK_CAR
+#ifdef HAVE_USB_DAC
+            || how == USB_FALLBACK_DAC
+#endif
+           )
             plain = false;
     }
     forget_connection();

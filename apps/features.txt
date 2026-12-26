@@ -320,7 +320,9 @@ codec_aac_he
 lto
 #endif
 
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+/* Unused on the iPods, kept for the phrases after them: a voice file is
+   taken by their count alone (talk.c's load_voicefile_index()). */
+#if defined(USB_HAS_ISOCHRONOUS) || defined(HAVE_HOST_USB_AUDIO)
 usbdac
 #endif
 

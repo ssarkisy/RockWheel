@@ -22,6 +22,10 @@
  * USBAudio 1.0 over _USB_ 2.0 is perfectly valid!
  *
  * Relevant specifications are USB 2.0 and USB Audio Class 1.0.
+ *
+ * The receive buffers, the re-arming before the DSP, the start of playback on
+ * the USB thread, the full ring and the feedback's pacing are from PodBox by
+ * AnthonyF (podbox, firmware/usbstack/usb_audio.c), GPLv2 or later.
  */
 
 #include "string.h"
@@ -34,7 +38,6 @@
 #include "usb_audio_def.h"
 #include "pcm_sampr.h"
 #include "audio.h"
-#include "sound.h"
 #include "stdlib.h"
 #include "fixedpoint.h"
 #include "misc.h"
@@ -43,6 +46,8 @@
 #include "pcm_mixer.h"
 #include "dsp_core.h"
 #include "dac_standby.h"
+#include "usb.h"
+#include "usb_audio.h"
 
 #define LOGF_ENABLE
 #include "logf.h"
@@ -350,11 +355,46 @@ static struct usb_class_driver_ep_allocation ep_allocs[2] = {
 #define REAL_BUF_SIZE   ALIGN_UP(BUFFER_SIZE, 32)
 
 bool alloc_failed = false;
-bool usb_audio_playing = false;
-int tmp_saved_vol;
+
+/* The host's stream. The USB thread moves it, but for FILLING to STARTING, the
+   transfer interrupt's, and PLAYING to FILLING, the mixer's callback's. */
+static volatile enum
+{
+    STREAM_OFF,      /* alternate 0 */
+    STREAM_WAITING,  /* alternate 1 before there are buffers */
+    STREAM_FILLING,  /* prebuffering, at the start and after an underflow */
+    STREAM_STARTING, /* enough queued: the USB thread is to start the mixer */
+    STREAM_PLAYING,
+} stream;
+
+/* notify_event() data */
+enum
+{
+    NOTIFY_OUTPUT_FREE, /* usb_audio_output_free() */
+    NOTIFY_PREBUFFERED,
+};
+
+/* Packets dropped in STREAM_STARTING until the notice, should the queue have
+   lost it, is posted again */
+#define START_PATIENCE 256
+static int start_waited;
+
+#ifdef HAVE_PITCHCONTROL
+/* the player's, while a stream has the DSP */
+static int32_t saved_pitch, saved_speed;
+#endif
+
+/* the host's mute and volume (usb_audio_take_volume()) */
+static volatile bool host_muted;
+static volatile bool volume_asked;
+static volatile int volume_wanted;
 
 /* buffers used for usb, queuing and playback */
+/* Two receive buffers, REAL_BUF_SIZE apart: the controller fills the armed one
+   while the DSP reads the other. */
 static unsigned char *rx_buffer;
+static int rx_armed;
+#define RX_BUFFER(i) (rx_buffer + (i) * REAL_BUF_SIZE)
 int rx_buffer_handle;
 /* buffer size */
 static int rx_buf_size[NR_BUFFERS]; // only used for debug screen counter now
@@ -362,10 +402,13 @@ static int rx_buf_size[NR_BUFFERS]; // only used for debug screen counter now
 static int rx_play_idx;
 /* index of the next buffer to fill */
 static int rx_usb_idx;
-/* playback underflowed ? */
-bool playback_audio_underflow;
-/* usb overflow ? */
+/* the ring full and packets dropped */
 bool usb_rx_overflow;
+
+/* Below this many buffers queued a packet is queued twice. A packet missed is
+   never sent again and leaves the queue a millisecond shorter for good, until
+   it runs dry and the refill is heard; a millisecond played twice isn't. */
+#define REPEAT_BELOW 5
 
 /* dsp processing buffers */
 #define DSP_BUF_SIZE (BUFFER_SIZE*4) // arbitrarily x4
@@ -388,6 +431,23 @@ static uint8_t sendFf[4] USB_DEVBSS_ATTR;
 static bool sent_fb_this_frame = false;
 int fb_startframe = 0;
 bool send_fb = false;
+/* A feedback packet not collected yet stays armed and the next is skipped, but
+   after FB_PATIENCE of them one is sent anyway: the classic's controller stops
+   offering a packet the host left, and only a new one starts it again. */
+#define FB_PATIENCE 8
+static volatile bool fb_pending;
+static int fb_skipped;
+
+/* The stream looked at from the tick's interrupt, as one whose packets don't
+   come has no interrupt of its own: after two looks without one the other
+   microframes are tried (usb_drv_iso_other_parity()), and an endpoint that
+   couldn't be armed is armed again. */
+#define WATCH_TICKS (HZ/50)
+static struct timeout watch;
+static volatile unsigned int packets;
+static unsigned int packets_seen;
+static bool packets_missed;
+static volatile bool rx_unarmed;
 
 /* debug screen sample count display variables */
 static unsigned long samples_received;
@@ -402,7 +462,7 @@ int buffers_filled_max_last;
 static int last_frame = 0;
 static int frames_dropped = 0;
 
-/* for blocking normal playback */
+/* the buffers are there; no other playback starts */
 static bool usbaudio_active = false;
 
 /* Schematic view of the RX situation:
@@ -425,8 +485,7 @@ static bool usbaudio_active = false;
  *   provide, so we have to stop audio and wait for some prebuffering before
  *   starting again
  * - usb overflow: usb wants to send more data but don't have any more free buffers,
- *   so we have to pause usb reception and wait for some playback buffer to become
- *   free again
+ *   so the packet is dropped; reception goes on
  */
 
 /* USB Audio encodes frequencies with 3 bytes... */
@@ -474,8 +533,13 @@ static void encodeFBfixedpt(uint8_t arr[4], int32_t value, bool portspeed)
 
 }
 
+static void usb_audio_start_playback(void);
+static void usb_audio_stop_playback(void);
+
 static void set_playback_sampling_frequency(unsigned long f)
 {
+    const int old_idx = as_playback_freq_idx;
+
     // only values 44.1k and higher (array is in descending order)
     for(int i = 0; i <= HW_FREQ_44; i++)
     {
@@ -489,7 +553,12 @@ static void set_playback_sampling_frequency(unsigned long f)
     logf("usbaudio: set playback sampling frequency to %lu Hz for a requested %lu Hz",
         hw_freq_sampr[as_playback_freq_idx], f);
 
-    mixer_set_frequency(hw_freq_sampr[as_playback_freq_idx]);
+    /* the mixer's and the DSP's rate, set at a stream's start */
+    if(as_playback_freq_idx != old_idx && stream >= STREAM_FILLING)
+    {
+        usb_audio_stop_playback();
+        usb_audio_start_playback();
+    }
 }
 
 unsigned long usb_audio_get_playback_sampling_frequency(void)
@@ -514,52 +583,45 @@ static void usb_audio_init(void)
         logf("usbaudio: %lu Hz", hw_freq_sampr[i]);
         encode3(as_playback_format_type_i.tSamFreq[i], hw_freq_sampr[i]);
     }
+    /* once a connection: a bus reset keeps the host's, as Windows sets
+       neither again after one */
+    as_playback_freq_idx = HW_FREQ_DEFAULT;
+    host_muted = false;
+    volume_asked = false;
+    alloc_failed = false;
 }
 
-int usb_audio_request_buf(void)
+/* On the USB thread with playback stopped, never within a control request: with
+   the audio buffer there, its shrinking would wait for the audio thread. */
+static int usb_audio_request_buf(void)
 {
-    // stop playback first thing
-    audio_stop();
-
-    // attempt to allocate the receive buffers
-    rx_buffer_handle = core_alloc(REAL_BUF_SIZE);
+    alloc_failed = true;
+    rx_buffer_handle = core_alloc_ex(2 * REAL_BUF_SIZE + 31, &buflib_ops_locked);
     if (rx_buffer_handle < 0)
-    {
-        alloc_failed = true;
         return -1;
-    }
-    else
-    {
-        alloc_failed = false;
 
-        // "pin" the allocation so that the core does not move it in memory
-        core_pin(rx_buffer_handle);
-
-        // get the pointer to the actual buffer location
-        rx_buffer = core_get_data(rx_buffer_handle);
-    }
-
-    dsp_buf_handle = core_alloc(NR_BUFFERS * REAL_DSP_BUF_SIZE);
+    dsp_buf_handle = core_alloc_ex(NR_BUFFERS * REAL_DSP_BUF_SIZE,
+                                   &buflib_ops_locked);
     if (dsp_buf_handle < 0)
     {
-        alloc_failed = true;
         rx_buffer_handle = core_free(rx_buffer_handle);
-        rx_buffer = NULL;
         return -1;
     }
-    else
-    {
-        alloc_failed = false;
+    alloc_failed = false;
+    dsp_buf = core_get_data(dsp_buf_handle);
 
-        core_pin(dsp_buf_handle);
-
-        dsp_buf = core_get_data(dsp_buf_handle);
-    }
-    // logf("usbaudio: got buffer");
+    /* whole cache lines, so that no neighbour's write-back lands on a packet */
+    rx_buffer = (void *)ALIGN_UP((uintptr_t)core_get_data(rx_buffer_handle), 32);
+#ifdef UNCACHED_ADDR
+    /* The controller writes past the cache; the drivers that see to the cache
+       themselves leave UNCACHED_ADDR undefined. */
+    rx_buffer = UNCACHED_ADDR(rx_buffer);
+    commit_discard_dcache();
+#endif
     return 0;
 }
 
-void usb_audio_free_buf(void)
+static void usb_audio_free_buf(void)
 {
     // logf("usbaudio: free buffer");
     rx_buffer_handle = core_free(rx_buffer_handle);
@@ -670,7 +732,8 @@ static void playback_audio_get_more(const void **start, size_t *size)
     if(rx_play_idx == rx_usb_idx)
     {
         logf("usbaudio: playback underflow");
-        playback_audio_underflow = true;
+        if(stream == STREAM_PLAYING)
+            stream = STREAM_FILLING;
         *start = NULL;
         *size = 0;
         return;
@@ -681,35 +744,79 @@ static void playback_audio_get_more(const void **start, size_t *size)
     *start = dsp_buf + (rx_play_idx * REAL_DSP_BUF_SIZE/sizeof(*dsp_buf));
     *size = dsp_buf_size[rx_play_idx];
     rx_play_idx = (rx_play_idx + 1) % NR_BUFFERS;
+    usb_rx_overflow = false;
+}
 
-    /* if usb RX buffers had overflowed, we can start to receive again
-     * guard against IRQ to avoid race with completion usb completion (although
-     * this function is probably running in IRQ context anyway) */
-    int oldlevel = disable_irq_save();
-    if(usb_rx_overflow)
-    {
-        logf("usbaudio: recover usb rx overflow");
-        usb_rx_overflow = false;
-        usb_drv_recv_nonblocking(EP_ISO_OUT, rx_buffer, BUFFER_SIZE);
-    }
-    restore_irq(oldlevel);
+/* The playback DSP is the stream's from here to its end: playback is stopped
+   and doesn't start while the buffers are held (usb_audio_get_active()). */
+static void usb_audio_take_dsp(void)
+{
+    const unsigned long rate = hw_freq_sampr[as_playback_freq_idx];
+
+    logf("usbaudio: start playback at %lu Hz", rate);
+    mixer_set_frequency(rate);
+    dsp = dsp_get_config(CODEC_IDX_AUDIO);
+    dsp_configure(dsp, DSP_SET_OUT_FREQUENCY, mixer_get_frequency());
+    dsp_configure(dsp, DSP_RESET, 0);
+    dsp_configure(dsp, DSP_SET_FREQUENCY, rate);
+    dsp_configure(dsp, DSP_SET_STEREO_MODE, STEREO_INTERLEAVED);
+    dsp_configure(dsp, DSP_SET_SAMPLE_DEPTH, 16);
+#ifdef HAVE_PITCHCONTROL
+    saved_pitch = sound_get_pitch();
+    saved_speed = dsp_get_timestretch();
+    sound_set_pitch(PITCH_SPEED_100);
+    dsp_set_timestretch(PITCH_SPEED_100);
+#endif
+}
+
+static void arm_rx(void)
+{
+    rx_unarmed = usb_drv_recv_nonblocking(EP_ISO_OUT, RX_BUFFER(rx_armed),
+                                          BUFFER_SIZE) < 0;
+}
+
+static int watch_stream(struct timeout *tmo)
+{
+    (void)tmo;
+    if(stream < STREAM_FILLING)
+        return 0;
+    if(rx_unarmed)
+        arm_rx();
+    const bool silent = packets == packets_seen;
+    packets_seen = packets;
+    if(silent && packets_missed)
+        usb_drv_iso_other_parity(EP_ISO_OUT, false);
+    packets_missed = silent;
+    return WATCH_TICKS;
 }
 
 static void usb_audio_start_playback(void)
 {
-    /* the codec out of standby, from this thread, and kept so: the stream
-       starts PCM from the interrupt, where it couldn't be woken */
+    /* Unboosted, a sleeping screen lets the CPU down to 24 MHz on the Video,
+       too slow to take every packet. */
+    cpu_boost(true);
+    /* the codec out of standby and kept so, as an underflow stops PCM and the
+       refill starts it soon after */
     dac_standby_keep_awake(true);
-    usb_audio_playing = true;
+
     usb_rx_overflow = false;
-    playback_audio_underflow = true;
     rx_play_idx = 0;
     rx_usb_idx = 0;
+    start_waited = 0;
 
     // feedback initialization
+    fb_pending = false;
+    fb_skipped = 0;
     fb_startframe = usb_drv_get_frame_number();
+    send_fb = false;
+    sent_fb_this_frame = false;
     samples_fb = 0;
     samples_received_report = 0;
+    buffers_filled_old = 0;
+    buffers_filled_accumulator = 0;
+    buffers_filled_accumulator_old = 0;
+    buffers_filled_avgcount = 0;
+    buffers_filled_avgcount_old = 0;
 
     // debug screen info - frame drop counter
     frames_dropped = 0;
@@ -728,23 +835,72 @@ static void usb_audio_start_playback(void)
     audio_set_input_source(AUDIO_SRC_PLAYBACK, SRCF_PLAYBACK);
     audio_set_output_source(AUDIO_SRC_PLAYBACK);
 #endif
-    logf("usbaudio: start playback at %lu Hz", hw_freq_sampr[as_playback_freq_idx]);
-    mixer_set_frequency(hw_freq_sampr[as_playback_freq_idx]);
-    mixer_channel_set_amplitude(PCM_MIXER_CHAN_USBAUDIO, MIX_AMP_UNITY);
+    usb_audio_take_dsp();
+    mixer_channel_set_amplitude(PCM_MIXER_CHAN_USBAUDIO,
+                                host_muted ? MIX_AMP_MUTE : MIX_AMP_UNITY);
 
-    usb_drv_recv_nonblocking(EP_ISO_OUT, rx_buffer, BUFFER_SIZE);
+    stream = STREAM_FILLING;
+    rx_armed = 0;
+    arm_rx();
+    packets_seen = packets;
+    packets_missed = false;
+    timeout_register(&watch, watch_stream, WATCH_TICKS, 0);
 }
 
 static void usb_audio_stop_playback(void)
 {
     logf("usbaudio: stop playback");
-    if(usb_audio_playing)
+    if(stream >= STREAM_FILLING)
     {
+        timeout_cancel(&watch);
+        /* before STREAM_OFF, as the mixer's callback moves the stream too */
         mixer_channel_stop(PCM_MIXER_CHAN_USBAUDIO);
-        usb_audio_playing = false;
+        stream = STREAM_OFF;
+        /* What waits for the host stays armed as it stops sending, and a
+           packet's interrupt writes to the buffers, which may go next. */
+        usb_drv_reset_endpoint(EP_ISO_OUT, false);
+        usb_drv_reset_endpoint(EP_ISO_FEEDBACK_IN, true);
+#ifdef HAVE_PITCHCONTROL
+        sound_set_pitch(saved_pitch);
+        dsp_set_timestretch(saved_speed);
+#endif
+        dac_standby_keep_awake(false);
+        cpu_boost(false);
     }
-    send_fb = false;
-    dac_standby_keep_awake(false);
+    stream = STREAM_OFF;
+}
+
+void usb_audio_output_free(void)
+{
+    usb_signal_class_notify(USB_DRIVER_AUDIO, NOTIFY_OUTPUT_FREE);
+}
+
+/* Starting PCM in the transfer interrupt hangs the Video. */
+static void start_mixer(void)
+{
+    static const struct mixer_play_cbs cbs = {
+        .get_more = playback_audio_get_more,
+    };
+    stream = STREAM_PLAYING;
+    mixer_channel_play_data(PCM_MIXER_CHAN_USBAUDIO, &cbs, NULL, 0);
+}
+
+static void usb_audio_notify_event(intptr_t data)
+{
+    switch(data)
+    {
+    case NOTIFY_OUTPUT_FREE:
+        /* asked again until usb_audio_get_active() */
+        if(!usbaudio_active)
+            usbaudio_active = usb_audio_request_buf() == 0;
+        if(usbaudio_active && stream == STREAM_WAITING)
+            usb_audio_start_playback();
+        break;
+    case NOTIFY_PREBUFFERED:
+        if(stream == STREAM_STARTING)
+            start_mixer();
+        break;
+    }
 }
 
 /*
@@ -774,10 +930,15 @@ static int usb_audio_set_interface(int intf, int alt)
         }
         usb_as_playback_intf_alt = alt;
 
-        if(usb_as_playback_intf_alt == 1)
-            usb_audio_start_playback();
-        else
-            usb_audio_stop_playback();
+        /* a repeated alternate restarts the stream */
+        usb_audio_stop_playback();
+        if(alt == 1)
+        {
+            if(usbaudio_active)
+                usb_audio_start_playback();
+            else
+                stream = STREAM_WAITING;
+        }
         logf("usbaudio: use playback alternate %d", alt);
 
         return 0;
@@ -876,9 +1037,8 @@ static bool usb_audio_as_ctrldata_endpoint_request(struct usb_ctrlrequest* req, 
 
         default:
             logf("usbaudio: unhandled ep req 0x%x", req->bRequest);
+            return false;
     }
-
-    return true;
 }
 
 static bool usb_audio_endpoint_request(struct usb_ctrlrequest* req, uint8_t* reqdata, size_t reqdata_size)
@@ -894,38 +1054,34 @@ static bool usb_audio_endpoint_request(struct usb_ctrlrequest* req, uint8_t* req
     }
 }
 
+/* The mute is the stream's own silence and leaves the volume as it is. */
+static void set_host_muted(bool on)
+{
+    host_muted = on;
+    mixer_channel_set_amplitude(PCM_MIXER_CHAN_USBAUDIO,
+                                on ? MIX_AMP_MUTE : MIX_AMP_UNITY);
+}
+
+bool usb_audio_get_muted(void)
+{
+    return host_muted;
+}
+
+void usb_audio_unmute(void)
+{
+    if(host_muted)
+        set_host_muted(false);
+}
+
 static bool feature_unit_set_mute(int value, uint8_t cmd)
 {
-    if(cmd != USB_AC_CUR_REQ)
+    if(cmd != USB_AC_CUR_REQ || (value != 0 && value != 1))
     {
-        logf("usbaudio: feature unit MUTE control only has a CUR setting");
+        logf("usbaudio: feature unit MUTE: no request %d of %d", cmd, value);
         return false;
     }
-
-    if(value == 1)
-    {
-        logf("usbaudio: mute !");
-        tmp_saved_vol = sound_current(SOUND_VOLUME);
-
-        // setvol does range checking for us!
-        global_status.volume = sound_min(SOUND_VOLUME);
-        setvol();
-        return true;
-    }
-    else if(value == 0)
-    {
-        logf("usbaudio: not muted !");
-
-        // setvol does range checking for us!
-        global_status.volume = tmp_saved_vol;
-        setvol();
-        return true;
-    }
-    else
-    {
-        logf("usbaudio: invalid value for CUR setting of feature unit (%d)", value);
-        return false;
-    }
+    set_host_muted(value == 1);
+    return true;
 }
 
 static bool feature_unit_get_mute(int *value, uint8_t cmd)
@@ -936,7 +1092,7 @@ static bool feature_unit_get_mute(int *value, uint8_t cmd)
         return false;
     }
 
-    *value = (sound_current(SOUND_VOLUME) == sound_min(SOUND_VOLUME));
+    *value = host_muted;
     return true;
 }
 
@@ -977,6 +1133,12 @@ static const char *usb_audio_ac_ctl_req_str(uint8_t cmd)
 }
 #endif
 
+/* Volume Limit is as loud as the host may set */
+static int usb_audio_max_volume(void)
+{
+    return MIN(sound_max(SOUND_VOLUME), global_settings.volume_limit);
+}
+
 static bool feature_unit_set_volume(int value, uint8_t cmd)
 {
     if(cmd != USB_AC_CUR_REQ)
@@ -987,10 +1149,22 @@ static bool feature_unit_set_volume(int value, uint8_t cmd)
 
     logf("usbaudio: set volume=%d dB", usb_audio_volume_to_db(value, sound_numdecimals(SOUND_VOLUME)));
 
-    // setvol does range checking for us!
-    // we cannot guarantee the host will send us a volume within our range
-    global_status.volume = usb_audio_volume_to_db(value, sound_numdecimals(SOUND_VOLUME));
-    setvol();
+    /* any 16 bits: a host may ask for less or more than it was told */
+    volume_wanted = MIN(MAX(usb_audio_volume_to_db(value,
+                                    sound_numdecimals(SOUND_VOLUME)),
+                            sound_min(SOUND_VOLUME)),
+                        usb_audio_max_volume());
+    volume_asked = true;
+    return true;
+}
+
+bool usb_audio_take_volume(int *volume)
+{
+    if(!volume_asked)
+        return false;
+    /* before the read: a newer one is then asked again */
+    volume_asked = false;
+    *volume = volume_wanted;
     return true;
 }
 
@@ -998,9 +1172,13 @@ static bool feature_unit_get_volume(int *value, uint8_t cmd)
 {
     switch(cmd)
     {
-        case USB_AC_CUR_REQ: *value = db_to_usb_audio_volume(sound_current(SOUND_VOLUME), sound_numdecimals(SOUND_VOLUME)); break;
+        case USB_AC_CUR_REQ:
+            *value = db_to_usb_audio_volume(volume_asked ? volume_wanted
+                                            : sound_current(SOUND_VOLUME),
+                                            sound_numdecimals(SOUND_VOLUME));
+            break;
         case USB_AC_MIN_REQ: *value = db_to_usb_audio_volume(sound_min(SOUND_VOLUME), sound_numdecimals(SOUND_VOLUME)); break;
-        case USB_AC_MAX_REQ: *value = db_to_usb_audio_volume(sound_max(SOUND_VOLUME), sound_numdecimals(SOUND_VOLUME)); break;
+        case USB_AC_MAX_REQ: *value = db_to_usb_audio_volume(usb_audio_max_volume(), sound_numdecimals(SOUND_VOLUME)); break;
         case USB_AC_RES_REQ: *value = db_to_usb_audio_volume(sound_steps(SOUND_VOLUME), sound_numdecimals(SOUND_VOLUME)); break;
         default:
             logf("usbaudio: feature unit VOLUME doesn't support %s setting", usb_audio_ac_ctl_req_str(cmd));
@@ -1168,53 +1346,32 @@ static bool usb_audio_control_request(struct usb_ctrlrequest* req, uint8_t* reqd
 
 /*
  * Called by usb_core_do_set_config() when the
- * connection is ready to be used. Currently just sets
- * the audio sample rate to default.
+ * connection is ready to be used. The buffers wait for
+ * usb_audio_output_free().
  */
 static int usb_audio_init_connection(void)
 {
     logf("usbaudio: init connection");
-
-    // make sure we can get the buffers first...
-    if (usb_audio_request_buf())
-        return -1;
-
-    usbaudio_active = true;
-    dsp = dsp_get_config(CODEC_IDX_AUDIO);
-    dsp_configure(dsp, DSP_RESET, 0);
-    dsp_configure(dsp, DSP_SET_STEREO_MODE, STEREO_INTERLEAVED);
-    dsp_configure(dsp, DSP_SET_SAMPLE_DEPTH, 16);
-#ifdef HAVE_PITCHCONTROL
-    sound_set_pitch(PITCH_SPEED_100);
-    dsp_set_timestretch(PITCH_SPEED_100);
-#endif
-
     usb_as_playback_intf_alt = 0;
-    set_playback_sampling_frequency(HW_SAMPR_DEFAULT);
-    tmp_saved_vol = sound_current(SOUND_VOLUME);
-    usb_audio_playing = false;
+    stream = STREAM_OFF;
     return 0;
 }
 
 /*
- * Called by usb_core_exit() AND usb_core_do_set_config().
+ * Called by usb_core_exit() AND usb_core_do_set_config(),
+ * after a bus reset too.
  *
  * Indicates to the Class driver that the connection is no
- * longer active. Currently just calls usb_audio_stop_playback().
+ * longer active.
  */
 static void usb_audio_disconnect(void)
 {
     logf("usbaudio: disconnect");
 
+    usb_audio_stop_playback();
+    usb_as_playback_intf_alt = 0;
     if(!usbaudio_active)
         return;
-
-    usb_as_playback_intf_alt = 0;
-    usb_audio_stop_playback();
-    /* after the mixer's stop, as its callback primes the endpoint, and before
-       the buffers go, as a packet's interrupt writes to them
-       (usb_audio_fast_transfer_complete()) */
-    usb_drv_reset_endpoint(EP_ISO_OUT, false);
     usb_audio_free_buf();
     usbaudio_active = false;
 }
@@ -1231,15 +1388,7 @@ bool usb_audio_get_alloc_failed(void)
 
 bool usb_audio_get_playing(void)
 {
-    return usb_audio_playing;
-}
-
-/* determine if enough prebuffering has been done to restart audio */
-bool prebuffering_done(void)
-{
-    /* restart audio if at least MINIMUM_BUFFERS_QUEUED buffers are filled */
-    int diff = (rx_usb_idx - rx_play_idx + NR_BUFFERS) % NR_BUFFERS;
-    return diff >= MINIMUM_BUFFERS_QUEUED;
+    return stream >= STREAM_WAITING;
 }
 
 int usb_audio_get_prebuffering(void)
@@ -1271,7 +1420,7 @@ int usb_audio_get_prebuffering_maxmin(bool max)
 
 bool usb_audio_get_underflow(void)
 {
-    return playback_audio_underflow;
+    return stream != STREAM_PLAYING;
 }
 
 bool usb_audio_get_overflow(void)
@@ -1299,6 +1448,174 @@ static void usb_audio_transfer_complete(int ep, int dir, int status, int length)
     (void) length;
 }
 
+/* The slot after the last queued one, or -1 while the ring is full: one short of
+   all its slots, so that full never reads as empty and the slot being played is
+   never written. */
+static int ring_next(void)
+{
+    const int next = (rx_usb_idx + 1) % NR_BUFFERS;
+    return next == rx_play_idx ? -1 : next;
+}
+
+/* A packet through the DSP into the ring, in the transfer interrupt */
+static void queue_packet(const unsigned char *packet, int length)
+{
+    int next = ring_next();
+    if(next < 0)
+    {
+        usb_rx_overflow = true;
+        return;
+    }
+
+    /* store length, queue buffer */
+    rx_buf_size[rx_usb_idx] = length;
+
+    // debug screen counter
+    samples_received = samples_received + length;
+
+    struct dsp_buffer src;
+    src.remcount = length/4; // in samples
+    src.pin[0] = packet;
+    src.proc_mask = 0;
+
+    struct dsp_buffer dst;
+    dst.remcount = 0;
+    dst.bufcount = DSP_BUF_SIZE/4; // in samples
+    dst.p16out = dsp_buf + (rx_usb_idx * REAL_DSP_BUF_SIZE/sizeof(*dsp_buf)); // array index
+
+    dsp_process(dsp, &src, &dst, false);
+    dsp_buf_size[rx_usb_idx] = dst.remcount * 2 * sizeof(*dsp_buf); // need value in bytes
+
+    const int last = rx_usb_idx;
+    rx_usb_idx = next;
+
+    /* not while refilling after an underflow, which waits for the queue */
+    if(stream == STREAM_PLAYING && usb_audio_get_prebuffering() < REPEAT_BELOW
+       && (next = ring_next()) >= 0)
+    {
+        memcpy(dsp_buf + rx_usb_idx * REAL_DSP_BUF_SIZE/sizeof(*dsp_buf),
+               dsp_buf + last * REAL_DSP_BUF_SIZE/sizeof(*dsp_buf),
+               dsp_buf_size[last]);
+        dsp_buf_size[rx_usb_idx] = dsp_buf_size[last];
+        rx_buf_size[rx_usb_idx] = rx_buf_size[last];
+        rx_usb_idx = next;
+    }
+}
+
+/* enough queued: has the USB thread start the mixer */
+static void start_when_filled(void)
+{
+    if(stream == STREAM_STARTING)
+    {
+        if(++start_waited < START_PATIENCE)
+            return;
+    }
+    else if(stream != STREAM_FILLING
+            || usb_audio_get_prebuffering() < MINIMUM_BUFFERS_QUEUED)
+        return;
+    logf("usbaudio: prebuffering done");
+    start_waited = 0;
+    stream = STREAM_STARTING;
+    usb_signal_class_notify(USB_DRIVER_AUDIO, NOTIFY_PREBUFFERED);
+}
+
+/* The next feedback value, from how the ring's fill went since the last */
+static void send_feedback(void)
+{
+    /* NOTE: the division of frequency must be staged to avoid overflow of 16-bit signed int
+     * as well as truncating the result to ones place!
+     * Must avoid values > 32,768 (2^15)
+     * Largest value: 192,000 --> /10: 19,200 --> /100: 192
+     * Smallest value: 44,100 --> /10: 4,410 --> /100: 44.1
+     */
+    int32_t samples_base = TO_16DOT16_FIXEDPT(hw_freq_sampr[as_playback_freq_idx]/10)/100;
+    int32_t buffers_filled = 0;
+
+    if (buffers_filled_avgcount != 0)
+    {
+        buffers_filled = TO_16DOT16_FIXEDPT((int32_t)buffers_filled_accumulator) / buffers_filled_avgcount;
+    }
+    buffers_filled_accumulator = buffers_filled_accumulator - buffers_filled_accumulator_old;
+    buffers_filled_avgcount = buffers_filled_avgcount - buffers_filled_avgcount_old;
+    buffers_filled_accumulator_old = buffers_filled_accumulator;
+    buffers_filled_avgcount_old = buffers_filled_avgcount;
+
+    // someone who has implemented actual PID before might be able to do this correctly,
+    // but this seems to work good enough?
+    // Coefficients were 1, 0.25, 0.025 in float math --> 1, /4, /40 in fixed-point math
+    samples_fb = samples_base - (buffers_filled/4) + ((buffers_filled_old - buffers_filled)/40);
+    buffers_filled_old = buffers_filled;
+
+    // must limit to +/- 1 sample from nominal
+    samples_fb = samples_fb > (samples_base + TO_16DOT16_FIXEDPT(1)) ? samples_base + TO_16DOT16_FIXEDPT(1) : samples_fb;
+    samples_fb = samples_fb < (samples_base - TO_16DOT16_FIXEDPT(1)) ? samples_base - TO_16DOT16_FIXEDPT(1) : samples_fb;
+
+    if (fb_pending)
+        usb_drv_iso_other_parity(EP_ISO_FEEDBACK_IN, true);
+    if (!fb_pending || ++fb_skipped >= FB_PATIENCE)
+    {
+        fb_skipped = 0;
+        encodeFBfixedpt(sendFf, samples_fb, usb_drv_port_speed());
+        logf("usbaudio: frame %d fbval 0x%02X%02X%02X%02X", usb_drv_get_frame_number(), sendFf[3], sendFf[2], sendFf[1], sendFf[0]);
+        /* a send that failed never completes */
+        fb_pending = usb_drv_send_nonblocking(EP_ISO_FEEDBACK_IN, sendFf,
+                                              usb_drv_port_speed() ? 4 : 3) == 0;
+    }
+
+    // debug screen counters
+    //
+    // samples_received NOTE: need some "division staging" to not overflow signed 16-bit value
+    // samples / (feedback frames * 2) --> samples/2
+    // samples_report / (2ch * 2bytes per sample) --> samples/4
+    // total: samples/8
+    samples_received_report = TO_16DOT16_FIXEDPT(samples_received/8) / FEEDBACK_UPDATE_RATE_FRAMES;
+    samples_received = samples_received - samples_received_last;
+    samples_received_last = samples_received;
+    buffers_filled_max_last = buffers_filled_max;
+    buffers_filled_max = -1;
+    buffers_filled_min_last = buffers_filled_min;
+    buffers_filled_min = -1;
+}
+
+/* after each packet, good or not */
+static void pace_feedback(void)
+{
+    const int frame = usb_drv_get_frame_number();
+
+    // send feedback value every N frames!
+    // NOTE: important that we need to queue this up _the frame before_ it's needed - on MacOS especially!
+    if ((frame + 1) % FEEDBACK_UPDATE_RATE_FRAMES == 0 && send_fb)
+    {
+        if (!sent_fb_this_frame)
+            send_feedback();
+        sent_fb_this_frame = true;
+        return;
+    }
+
+    sent_fb_this_frame = false;
+    // arbitrary wait during startup
+    if (((frame - fb_startframe) & USB_FRAME_MAX) >= FEEDBACK_UPDATE_RATE_FRAMES*2)
+        send_fb = true;
+
+    const int filled = usb_audio_get_prebuffering();
+    buffers_filled_accumulator = buffers_filled_accumulator + (filled - MINIMUM_BUFFERS_QUEUED);
+    buffers_filled_avgcount++;
+    if (filled < buffers_filled_min || buffers_filled_min == -1)
+        buffers_filled_min = filled;
+    else if (filled > buffers_filled_max)
+        buffers_filled_max = filled;
+}
+
+static void count_dropped_frames(void)
+{
+    const int frame = usb_drv_get_frame_number();
+
+    if (last_frame != -1 && last_frame != frame
+        && ((last_frame + 1) & USB_FRAME_MAX) != frame)
+        frames_dropped++;
+    last_frame = frame;
+}
+
 /*
  * Called by usb_core_transfer_complete().
  * The normal transfer complete handler system is too slow to deal with
@@ -1308,163 +1625,34 @@ static void usb_audio_transfer_complete(int ep, int dir, int status, int length)
  */
 static bool usb_audio_fast_transfer_complete(int ep, int dir, int status, int length)
 {
-    (void) dir;
-    bool retval = false;
-
-    if(ep == EP_ISO_OUT && usb_as_playback_intf_alt == 1)
+    /* the two endpoints may have the same number */
+    if (dir != USB_DIR_OUT)
     {
-        // check for dropped frames
-        if (last_frame != usb_drv_get_frame_number())
-        {
-            if ((((last_frame + 1) % (USB_FRAME_MAX + 1)) != usb_drv_get_frame_number()) && (last_frame != -1))
-            {
-                frames_dropped++;
-            }
-            last_frame = usb_drv_get_frame_number();
-        }
-
-        // If audio and feedback EPs happen to have the same base number (with opposite directions, of course),
-        // we will get replies to the feedback here, don't want that to be interpreted as data.
-        if (length <= 4)
-        {
-            return true;
-        }
-
-        logf("usbaudio: frame: %d bytes: %d", usb_drv_get_frame_number(), length);
-        if(status != 0)
-            return true; /* FIXME how to handle error here ? */
-
-        /* store length, queue buffer */
-        rx_buf_size[rx_usb_idx] = length;
-
-        // debug screen counter
-        samples_received = samples_received + length;
-
-        // process through DSP right away!
-        struct dsp_buffer src;
-        src.remcount = length/4; // in samples
-        src.pin[0] = rx_buffer;
-        src.proc_mask = 0;
-
-        struct dsp_buffer dst;
-        dst.remcount = 0;
-        dst.bufcount = DSP_BUF_SIZE/4; // in samples
-        dst.p16out = dsp_buf + (rx_usb_idx * REAL_DSP_BUF_SIZE/sizeof(*dsp_buf)); // array index
-
-        dsp_process(dsp, &src, &dst, false);
-        dsp_buf_size[rx_usb_idx] = dst.remcount * 2 * sizeof(*dsp_buf); // need value in bytes
-
-        rx_usb_idx = (rx_usb_idx + 1) % NR_BUFFERS;
-
-        /* guard against IRQ to avoid race with completion audio completion */
-        int oldlevel = disable_irq_save();
-        /* setup a new transaction except if we ran out of buffers */
-        if(rx_usb_idx != rx_play_idx)
-        {
-            logf("usbaudio: new transaction");
-            usb_drv_recv_nonblocking(EP_ISO_OUT, rx_buffer, BUFFER_SIZE);
-        }
-        else
-        {
-            logf("usbaudio: rx overflow");
-            usb_rx_overflow = true;
-        }
-        /* if audio underflowed and prebuffering is done, restart audio */
-        if(playback_audio_underflow && prebuffering_done())
-        {
-            logf("usbaudio: prebuffering done");
-            playback_audio_underflow = false;
-            usb_rx_overflow = false;
-            static const struct mixer_play_cbs cbs = {
-                .get_more = playback_audio_get_more,
-            };
-            mixer_channel_play_data(PCM_MIXER_CHAN_USBAUDIO, &cbs, NULL, 0);
-        }
-        restore_irq(oldlevel);
-        retval =  true;
+        if (EP_NUM(ep) == EP_NUM(EP_ISO_FEEDBACK_IN))
+            fb_pending = false;
+        return true;
     }
-    else
+    if (EP_NUM(ep) != EP_NUM(EP_ISO_OUT) || stream < STREAM_FILLING)
+        return true;
+
+    packets++;
+    count_dropped_frames();
+    logf("usbaudio: frame: %d bytes: %d", usb_drv_get_frame_number(), length);
+
+    /* Armed again first, on the other buffer, and after every packet: one that
+       returned without it would end reception for good, and after the DSP it
+       could be too late for the next packet, a millisecond away. */
+    const unsigned char *packet = RX_BUFFER(rx_armed);
+    rx_armed ^= 1;
+    arm_rx();
+
+    if (status == 0 && length >= 4)
     {
-        retval = false;
+        queue_packet(packet, length);
+        start_when_filled();
     }
-
-    // send feedback value every N frames!
-    // NOTE: important that we need to queue this up _the frame before_ it's needed - on MacOS especially!
-    if ((usb_drv_get_frame_number()+1) % FEEDBACK_UPDATE_RATE_FRAMES == 0 && send_fb)
-    {
-        if (!sent_fb_this_frame)
-        {
-            /* NOTE: the division of frequency must be staged to avoid overflow of 16-bit signed int
-             * as well as truncating the result to ones place!
-             * Must avoid values > 32,768 (2^15)
-             * Largest value: 192,000 --> /10: 19,200 --> /100: 192
-             * Smallest value: 44,100 --> /10: 4,410 --> /100: 44.1
-             */
-            int32_t samples_base = TO_16DOT16_FIXEDPT(hw_freq_sampr[as_playback_freq_idx]/10)/100;
-            int32_t buffers_filled = 0;
-
-            if (buffers_filled_avgcount != 0)
-            {
-                buffers_filled = TO_16DOT16_FIXEDPT((int32_t)buffers_filled_accumulator) / buffers_filled_avgcount;
-            }
-            buffers_filled_accumulator = buffers_filled_accumulator - buffers_filled_accumulator_old;
-            buffers_filled_avgcount = buffers_filled_avgcount - buffers_filled_avgcount_old;
-            buffers_filled_accumulator_old = buffers_filled_accumulator;
-            buffers_filled_avgcount_old = buffers_filled_avgcount;
-
-            // someone who has implemented actual PID before might be able to do this correctly,
-            // but this seems to work good enough?
-            // Coefficients were 1, 0.25, 0.025 in float math --> 1, /4, /40 in fixed-point math
-            samples_fb = samples_base - (buffers_filled/4) + ((buffers_filled_old - buffers_filled)/40);
-            buffers_filled_old = buffers_filled;
-
-            // must limit to +/- 1 sample from nominal
-            samples_fb = samples_fb > (samples_base + TO_16DOT16_FIXEDPT(1)) ? samples_base + TO_16DOT16_FIXEDPT(1) : samples_fb;
-            samples_fb = samples_fb < (samples_base - TO_16DOT16_FIXEDPT(1)) ? samples_base - TO_16DOT16_FIXEDPT(1) : samples_fb;
-
-            encodeFBfixedpt(sendFf, samples_fb, usb_drv_port_speed());
-            logf("usbaudio: frame %d fbval 0x%02X%02X%02X%02X", usb_drv_get_frame_number(), sendFf[3], sendFf[2], sendFf[1], sendFf[0]);
-            usb_drv_send_nonblocking(EP_ISO_FEEDBACK_IN, sendFf, usb_drv_port_speed()?4:3);
-
-            // debug screen counters
-            //
-            // samples_received NOTE: need some "division staging" to not overflow signed 16-bit value
-            // samples / (feedback frames * 2) --> samples/2
-            // samples_report / (2ch * 2bytes per sample) --> samples/4
-            // total: samples/8
-            samples_received_report = TO_16DOT16_FIXEDPT(samples_received/8) / FEEDBACK_UPDATE_RATE_FRAMES;
-            samples_received = samples_received - samples_received_last;
-            samples_received_last = samples_received;
-            buffers_filled_max_last = buffers_filled_max;
-            buffers_filled_max = -1;
-            buffers_filled_min_last = buffers_filled_min;
-            buffers_filled_min = -1;
-        }
-        sent_fb_this_frame = true;
-    }
-    else
-    {
-        sent_fb_this_frame = false;
-        if (!send_fb)
-        {
-            // arbitrary wait during startup
-            if (usb_drv_get_frame_number() == (fb_startframe + (FEEDBACK_UPDATE_RATE_FRAMES*2))%(USB_FRAME_MAX+1))
-            {
-                send_fb = true;
-            }
-        }
-        buffers_filled_accumulator = buffers_filled_accumulator + (usb_audio_get_prebuffering() - MINIMUM_BUFFERS_QUEUED);
-        buffers_filled_avgcount++;
-        if (usb_audio_get_prebuffering() < buffers_filled_min || buffers_filled_min == -1)
-        {
-            buffers_filled_min = usb_audio_get_prebuffering();
-        } else if (usb_audio_get_prebuffering() > buffers_filled_max)
-        {
-            buffers_filled_max = usb_audio_get_prebuffering();
-        }
-    }
-
-    return retval;
+    pace_feedback();
+    return true;
 }
 
 struct usb_class_driver usb_cdrv_audio = {
@@ -1480,6 +1668,7 @@ struct usb_class_driver usb_cdrv_audio = {
     .disconnect = usb_audio_disconnect,
     .transfer_complete = usb_audio_transfer_complete,
     .fast_transfer_complete = usb_audio_fast_transfer_complete,
+    .notify_event = usb_audio_notify_event,
     .control_request = usb_audio_control_request,
     .set_interface = usb_audio_set_interface,
     .get_interface = usb_audio_get_interface,

@@ -85,16 +85,16 @@ enum classic_sign
     CLASSIC_SIGN_CAR,
     CLASSIC_SIGN_LIBRARY,
     CLASSIC_SIGN_EJECTED, /* the dock connector's arrow: Classic's eject */
+    CLASSIC_SIGN_DAC,     /* the dock connector: the USB DAC's screen */
 };
 /* The car's screen while iPhone Mode's table is made: the bar with the
    name and the battery as the USB screens', the disc with the car, the
    words in font, line1 under line0 or none, and a bar at percent, 0..100,
    under them. Updating Library's, CLASSIC_SIGN_LIBRARY: the sync arrows at
    step arrows on the disc and, under the bar, count in count_font ("" none),
-   whose room is kept; count_font -1 for the car's, which has none, and for
-   Classic's eject, CLASSIC_SIGN_EJECTED, whose disc must not be raised for
-   it; each is raised where its bar would reach the screen's foot. The bar on
-   each of them is a stock iPod classic's, Classic's after an eject */
+   whose room is kept; count_font -1 for the others, which have none; each is
+   raised where its bar would reach the screen's foot. The bar on each of them
+   is a stock iPod classic's, Classic's after an eject */
 void classic_car_draw(const char *name, int name_font, int name_x, int level,
                       enum classic_sign sign, int arrows, const char *line0,
                       const char *line1, int font, int percent, const char *count,
@@ -104,12 +104,12 @@ void classic_car_bar(int percent);
 /* Classic (5G)'s, on the Video (UI_CLASSIC_5G_POWER), over its USB
    screen's title bar and ground (classic5g_power.h's classic5g_car_frame()):
    the battery in that bar at the level, or on the charger as the menus' bar
-   has it, the disc with the car (arrows -1) or Updating Library's sync
-   arrows at step arrows, the words in font in black, the theme's bar
+   has it, the disc with the sign, Updating Library's sync arrows at step
+   arrows, the words in font in black, the theme's bar
    (volume_limit.h's theme_bar_draw()) at percent and the count under it as
    Classic's */
-void classic5g_car_draw(int level, int arrows, const char *line0, const char *line1,
-                        int font, int percent, const char *count, int count_font);
+void classic5g_car_draw(int level, enum classic_sign sign, int arrows, const char *line0,
+                        const char *line1, int font, int percent, const char *count, int count_font);
 void classic5g_car_bar(int percent);
 /* Updating Library's count again under the bar of the screen drawn last,
    Classic's or Classic (5G)'s, in place of the one before, "" none; the

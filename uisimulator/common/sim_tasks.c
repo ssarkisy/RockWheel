@@ -65,13 +65,23 @@ static bool is_usb_inserted;
 static volatile bool sim_handover_wanted;
 #ifdef HAVE_USB_ASK
 /* The USB row's modes, as firmware/usb.c has them, with a computer at each
-   connection: Sync takes the disk at once; Charge Only and Ask Every Time
-   have the UI shown its screen (SYS_USB_CHARGE_HOST). No button is held in
-   the simulator. */
+   connection: Sync takes the disk at once; Charge Only, Ask Every Time and
+   USB DAC have the UI shown its screen (SYS_USB_CHARGE_HOST). No button is
+   held in the simulator, and the USB DAC's computer is silent. */
 static int sim_usb_mode = USB_MODE_MASS_STORAGE;
 static enum { SIM_CHARGE_NONE, SIM_CHARGE_SETTING, SIM_CHARGE_ASK,
-              SIM_CHARGE_EJECT } sim_charge_reason;
+              SIM_CHARGE_EJECT, SIM_CHARGE_DAC } sim_charge_reason;
 static unsigned int sim_charge_seq;
+static bool sim_dac_output; /* given to the USB DAC */
+/* SIM_USB_RECONNECT's data */
+enum { SIM_HAND_BACK, SIM_OFFER_DISK, SIM_OFFER_DAC, SIM_END_DAC };
+
+static void sim_charge_shows(int reason)
+{
+    sim_charge_reason = reason;
+    sim_charge_seq++;
+    button_queue_post_remove_head(SYS_USB_CHARGE_HOST, 0);
+}
 #endif
 
 void sim_thread(void)
@@ -141,7 +151,18 @@ void sim_thread(void)
                 sleep(HZ/2);
                 if (!is_usb_inserted)
                     break;
-                if (ev.data)
+                if (ev.data == SIM_OFFER_DAC)
+                {
+                    if (sim_charge_reason == SIM_CHARGE_ASK)
+                        sim_charge_shows(SIM_CHARGE_DAC);
+                }
+                else if (ev.data == SIM_END_DAC)
+                {
+                    if (sim_charge_reason == SIM_CHARGE_DAC)
+                        sim_charge_reason = SIM_CHARGE_EJECT;
+                    sim_dac_output = false;
+                }
+                else if (ev.data == SIM_OFFER_DISK)
                 {
                     /* the disk offered: a session as at a connection */
                     sim_charge_reason = SIM_CHARGE_NONE;
@@ -224,11 +245,10 @@ void sim_trigger_usb(bool inserted)
 #ifdef HAVE_USB_ASK
         if (sim_usb_mode != USB_MODE_MASS_STORAGE)
         {
-            sim_charge_reason = sim_usb_mode == USB_MODE_ASK
-                                ? SIM_CHARGE_ASK : SIM_CHARGE_SETTING;
-            sim_charge_seq++;
             is_usb_inserted = true;
-            button_queue_post_remove_head(SYS_USB_CHARGE_HOST, 0);
+            sim_charge_shows(sim_usb_mode == USB_MODE_ASK ? SIM_CHARGE_ASK
+                             : sim_usb_mode == USB_MODE_DAC ? SIM_CHARGE_DAC
+                             : SIM_CHARGE_SETTING);
             return;
         }
         sim_charge_reason = SIM_CHARGE_NONE;
@@ -245,6 +265,7 @@ void sim_trigger_usb(bool inserted)
         queue_post(&sim_queue, SIM_USB_EXTRACTED, 0);
 #ifdef HAVE_USB_ASK
         sim_charge_reason = SIM_CHARGE_NONE;
+        sim_dac_output = false;
 #endif
         DEBUGF("USB %s.\n", inserted ? "inserted":"removed");
     }
@@ -261,7 +282,8 @@ void usb_set_mode(int mode)
 unsigned int usb_charge_host(void)
 {
     return is_usb_inserted && (sim_charge_reason == SIM_CHARGE_SETTING
-                               || sim_charge_reason == SIM_CHARGE_ASK)
+                               || sim_charge_reason == SIM_CHARGE_ASK
+                               || sim_charge_reason == SIM_CHARGE_DAC)
            ? sim_charge_seq : 0;
 }
 
@@ -272,12 +294,58 @@ bool usb_charge_host_asks(void)
 
 void usb_offer_disk(void)
 {
-    queue_post(&sim_queue, SIM_USB_RECONNECT, 1);
+    queue_post(&sim_queue, SIM_USB_RECONNECT, SIM_OFFER_DISK);
 }
 
 void usb_hand_back(void)
 {
-    queue_post(&sim_queue, SIM_USB_RECONNECT, 0);
+    queue_post(&sim_queue, SIM_USB_RECONNECT, SIM_HAND_BACK);
+}
+
+enum usb_dac usb_dac(void)
+{
+    return !is_usb_inserted || sim_charge_reason != SIM_CHARGE_DAC ? USB_DAC_NONE
+           : sim_dac_output ? USB_DAC_ON : USB_DAC_WAITS;
+}
+
+void usb_offer_dac(void)
+{
+    queue_post(&sim_queue, SIM_USB_RECONNECT, SIM_OFFER_DAC);
+}
+
+void usb_end_dac(void)
+{
+    queue_post(&sim_queue, SIM_USB_RECONNECT, SIM_END_DAC);
+}
+
+void usb_audio_output_free(void)
+{
+    sim_dac_output = usb_dac() != USB_DAC_NONE;
+}
+
+bool usb_audio_get_active(void)
+{
+    return sim_dac_output;
+}
+
+bool usb_audio_get_alloc_failed(void)
+{
+    return false;
+}
+
+bool usb_audio_take_volume(int *volume)
+{
+    (void)volume;
+    return false;
+}
+
+bool usb_audio_get_muted(void)
+{
+    return false;
+}
+
+void usb_audio_unmute(void)
+{
 }
 #endif
 

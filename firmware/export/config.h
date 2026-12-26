@@ -1428,7 +1428,8 @@ Lyre prototype 1 */
 #endif
 #endif
 
-#ifdef USB_HAS_ISOCHRONOUS
+/* the USB DAC, a value of RockWheel's USB row (HAVE_USB_DAC, usb.h) */
+#if defined(USB_HAS_ISOCHRONOUS) && defined(USB_IPOD_IDENTITY)
 #define USB_ENABLE_AUDIO
 #endif
 

@@ -1817,6 +1817,17 @@ static void sof_received(void) {
 
 /*-------------------------------------------------------------------------*/
 
+/* the USB DAC's isochronous endpoints, not iAP's batch */
+static bool pipe_is_sound(int pipe)
+{
+    const unsigned int ctrl = REG_ENDPTCTRL(pipe / 2);
+    const int type = pipe % 2
+        ? (ctrl & EPCTRL_TX_TYPE) >> EPCTRL_TX_EP_TYPE_SHIFT
+        : (ctrl & EPCTRL_RX_TYPE) >> EPCTRL_RX_EP_TYPE_SHIFT;
+    return pipe / 2 != EP_CONTROL && type == USB_ENDPOINT_XFER_ISOC
+           && !(batch_ep != 0 && pipe == ep_to_pipe_index(batch_ep));
+}
+
 /* manual: 32.14.5.2 */
 static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
 {
@@ -1826,9 +1837,18 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
     struct queue_head* qh = &qh_array[pipe];
     unsigned int us;
     struct transfer_descriptor *new_td, *cur_td, *prev_td;
+    bool sound;
 
     int oldlevel = disable_irq_save();
     if (given_up) {
+        rc = -6;
+        goto pt_error;
+    }
+    sound = pipe_is_sound(pipe);
+    /* A packet the host hasn't taken holds an isochronous IN endpoint, and a
+       prime over it never ends (from PodBox by AnthonyF, 3c5c2d7171). */
+    if (sound && send && (REG_ENDPTSTATUS & mask)
+        && !flush_endpoints(mask, "an old packet's flush")) {
         rc = -6;
         goto pt_error;
     }
@@ -1884,14 +1904,15 @@ static int prime_transfer(int ep_num, void* ptr, int len, bool send, bool wait)
     }
 
     /* Interrupts are off, so current_tick does not advance: count the
-     * timeout (at least 250ms) in microsecond delays instead. */
+     * timeout (at least 250ms) in microsecond delays instead. Sound's is
+     * 1ms, as every packet meanwhile is lost. */
     for (us = 0; (REG_ENDPTPRIME & mask); us++) {
         if (REG_USBSTS & USBSTS_RESET) {
             rc = -1;
             goto pt_error;
         }
 
-        if (us >= 250000) {
+        if (us >= (sound ? 1000u : 250000u)) {
             logf("prime timeout");
             rc = -2;
             goto pt_error;
@@ -2128,6 +2149,13 @@ static void transfer_completed(void)
                 unsigned int errors = 0;
 #endif
                 struct transfer_descriptor* td=&td_array[pipe*NUM_TDS_PER_EP];
+                /* A packet that ends after the bits were cleared above sets
+                   its own again for the transfer this pass reports: sound's
+                   is reported once (from PodBox by AnthonyF, aebca97087). */
+                struct transfer_descriptor *const sound_td =
+                    pipe_is_sound(pipe) ? td : NULL;
+                if (sound_td && !(sound_td->reserved & DTD_RESERVED_IN_USE))
+                    continue;
                 while(td!=(struct transfer_descriptor*)DTD_NEXT_TERMINATE && td!=0)
                 {
                     /* It seems that the controller sets the pipe bit to one even if the TD
@@ -2154,6 +2182,8 @@ static void transfer_completed(void)
                         ((td->size_ioc_sts & DTD_PACKET_SIZE) >> DTD_LENGTH_BIT_POS));
                     td=(struct transfer_descriptor*) td->next_td_ptr;
                 }
+                if (sound_td)
+                    sound_td->reserved &= ~DTD_RESERVED_IN_USE;
 #ifdef USB_ERROR_ENDS_TRANSFER
                 if (errors && pipe_is_bulk(pipe)) {
                     qh->status = USB_TRANSFER_ERROR;

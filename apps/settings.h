@@ -362,6 +362,12 @@ bool settings_save_now(void);
    sleep, which may be cut short (misc.c). The place and the volume follow
    them, as those change the place, with the idle's writes. */
 void settings_flush_first(void);
+#ifdef HAVE_USB_DAC
+/* On: global_status.volume is a USB DAC session's from now on, and every write
+   has the volume as it is at this call instead. Off: that one is back in
+   global_status.volume, for the caller to set. */
+void settings_hold_volume(bool on);
+#endif
 
 /* defines for the options paramater */
 enum {
@@ -1029,7 +1035,7 @@ struct user_settings
     int usb_keypad_mode;
 #endif
 
-#if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
+#ifdef HAVE_HOST_USB_AUDIO
     int usb_audio;
 #endif
 
@@ -1149,8 +1155,8 @@ struct user_settings
 #if (!defined(SIMULATOR) && !defined(USB_NONE) && (defined(HAVE_USB_ADB) || defined(HAVE_USB_POWER))) \
     || defined(HAVE_USB_ASK)
     /* Settings > Connections > USB, with HAVE_USB_ASK: USB_MODE_MASS_STORAGE
-       (Sync), USB_MODE_CHARGE (Charge Only) or USB_MODE_ASK (Ask Every
-       Time), usb.h */
+       (Sync), USB_MODE_CHARGE (Charge Only), USB_MODE_ASK (Ask Every
+       Time) or USB_MODE_DAC (USB DAC), usb.h */
     int usb_mode;
 #endif
 #if defined(BUTTON_REC) || \

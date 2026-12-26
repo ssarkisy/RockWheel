@@ -101,6 +101,8 @@
  * firmware goes on without what it waited for */
 #define USB_DW_WAIT_US       100
 #define USB_DW_RESET_WAIT_US 1000
+/* ours, for an isochronous OUT packet under way: up to 0.7 ms at full speed */
+#define USB_DW_SOUND_WAIT_US 2000
 
 /* Storage receives into static buffers here (USB_STATIC_ALLOC in
  * usb_storage.c), as EP0 does everywhere, or frees its own only once its
@@ -155,6 +157,12 @@ static uint8_t _ep0_buffer[64] USB_DEVBSS_ATTR __attribute__((aligned(32)));
 static uint8_t* ep0_buffer; /* Uncached, unless NO_UNCACHED_ADDR is defined */
 
 static uint32_t usb_endpoints;  /* available EPs mask */
+/* A high-speed host has a polling interval's packet on microframes of one
+ * parity, and an isochronous endpoint moves one only on the parity it is armed
+ * for: even, or odd for the endpoints in these masks. That the host's may be
+ * the other one, and that it can be changed while armed, are from PodBox by
+ * AnthonyF (1e85f4ae46). */
+static uint32_t iso_odd[USB_DW_NUM_DIRS];
 
 /* For SHARED_FIFO mode this is the number of periodic Tx FIFOs
    (usually 1), otherwise it is the number of dedicated Tx FIFOs
@@ -462,8 +470,11 @@ static void usb_dw_disable_ep(int epnum, enum usb_dw_epdir epdir)
 
     if (DWC_EPCTL(epnum, epdir) & EPENA)
     {
+        const bool sound = epdir == USB_DW_EPDIR_OUT
+            && ((DWC_DOEPCTL(epnum) >> 18) & 0x3) == EPTYP_ISOCHRONOUS;
         DWC_EPCTL(epnum, epdir) |= EPDIS;
-        if (!USB_DW_WAIT(!(DWC_EPCTL(epnum, epdir) & EPDIS), USB_DW_WAIT_US,
+        if (!USB_DW_WAIT(!(DWC_EPCTL(epnum, epdir) & EPDIS),
+                         sound ? USB_DW_SOUND_WAIT_US : USB_DW_WAIT_US,
                          USB_DW_WAIT_DISABLE)
             && epdir == USB_DW_EPDIR_OUT)
             usb_dw_out_not_stopped(epnum);
@@ -704,6 +715,7 @@ static void usb_dw_unconfigure_ep(int epnum, enum usb_dw_epdir epdir)
 static void usb_dw_configure_ep(const struct usb_drv_ep_alloc_ctx* ctx, int epnum, enum usb_dw_epdir epdir, int type, int maxpktsize)
 {
     uint32_t epctl = SETD0PIDEF|EPTYP(type)|USBAEP|maxpktsize;
+    iso_odd[epdir] &= ~(1 << epnum);
     usb_dw_run_phy_clock();
 
     if (epdir == USB_DW_EPDIR_IN && ctx->assigned_txfifos[epnum] > 0)
@@ -775,6 +787,26 @@ static bool usb_dw_setup_came(void)
 }
 #endif
 
+void usb_drv_iso_other_parity(int endpoint, bool send)
+{
+    const int ep = EP_NUM(endpoint);
+    const enum usb_dw_epdir dir = send ? USB_DW_EPDIR_IN : USB_DW_EPDIR_OUT;
+    const int oldlevel = disable_irq_save();
+#ifdef USB_DW_SUSPEND
+    const bool on = !suspend.on; /* else the registers have no clock */
+#else
+    const bool on = true;
+#endif
+    if (on && usb_dw_get_ep(ep, dir)->active)
+    {
+        iso_odd[dir] ^= 1 << ep;
+        if (DWC_EPCTL(ep, dir) & EPENA)
+            DWC_EPCTL(ep, dir) |= iso_odd[dir] & (1 << ep) ? SETD1PIDOF
+                                                           : SETD0PIDEF;
+    }
+    restore_irq(oldlevel);
+}
+
 static void usb_dw_epstart(int epnum, enum usb_dw_epdir epdir,
                            void* buf, uint32_t size)
 {
@@ -839,11 +871,15 @@ static void usb_dw_epstart(int epnum, enum usb_dw_epdir epdir,
          * TODO: this needs to take into account the endpoint's bInterval,
          * and currently will not work for USB 2.0 endpoints that require
          * one packet per microframe. For slower USB 2.0 endpoints data is
-         * only transferred on *even* frames; SETD1PIDOF is not used.
+         * only transferred on *even* microframes, until the class driver has
+         * the other ones tried (usb_drv_iso_other_parity()).
          * This also breaks for USB 1.0 endpoints with bInterval > 1 for
          * the same reason.
          */
-        if (usb_drv_port_speed() || (usb_drv_get_frame_number() & 1))
+        const bool even = usb_drv_port_speed()
+                          ? !(iso_odd[epdir] & (1 << epnum))
+                          : usb_drv_get_frame_number() & 1;
+        if (even)
             DWC_EPCTL(epnum, epdir) |= EPENA | nak | SETD0PIDEF;
         else
             DWC_EPCTL(epnum, epdir) |= EPENA | nak | SETD1PIDOF;

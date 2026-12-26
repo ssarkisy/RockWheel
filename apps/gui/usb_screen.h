@@ -127,10 +127,12 @@ void car_capsule(int x, int y, int w, int h, int end, unsigned colour);
 #endif
 #ifdef HAVE_USB_ASK
 /* SYS_USB_CHARGE_HOST, and the main menu's loop: a computer that has the
-   iPod in charge-only (usb_charge_host()) gets its screen once a connection,
-   where that's safe: Ask Every Time's question, then the disk or the
-   charging screen; or that screen at once. SYS_USB_CONNECTED once shown, so
-   that the screens go back to the main menu; 0 if none */
+   iPod in charge-only or as the USB DAC (usb_charge_host()) gets its screen
+   once a connection, where that's safe: Ask Every Time's question, then the
+   disk, the charging screen or the USB DAC's; or that screen at once.
+   SYS_USB_CONNECTED once shown, so that the screens go back to the main menu,
+   and over a plugin for the USB DAC's, which the menu's loop shows then; 0 if
+   none */
 long usb_charge_screen(void);
 /* whether usb_charge_screen() would show one now */
 bool usb_charge_screen_due(void);

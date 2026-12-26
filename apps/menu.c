@@ -307,6 +307,9 @@ const char *usb_value_hint(int value)
         [USB_MODE_MASS_STORAGE] = LANG_HINT_USB_SYNC,
         [USB_MODE_CHARGE] = LANG_HINT_USB_CHARGE_ONLY,
         [USB_MODE_ASK] = LANG_HINT_USB_ASK,
+#ifdef HAVE_USB_DAC
+        [USB_MODE_DAC] = LANG_HINT_USB_DAC,
+#endif
     };
     return (unsigned)value < ARRAYLEN(hints) ? str(hints[value]) : NULL;
 }

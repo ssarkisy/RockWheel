@@ -112,7 +112,11 @@
    fallback, until the cable or Car, the plain drive's: its IDs, and
    "RockWheel" and "USB Drive" for the manufacturer's and product's names,
    also given for Microsoft's string 0xEE (usb_fallback.h). The serial
-   number, the configurations and the endpoints are the same for both. */
+   number, the configurations and the endpoints are the same for both.
+   The USB DAC has the iPod's names, but a product and serial number of its
+   own, as Windows keeps the driver it took for a number: the disk's, or
+   iTunes' own, which takes the classic's number and gives no sound (PodBox by
+   AnthonyF, USB_PRODUCT_ID_AUDIO). */
 static struct usb_device_descriptor __attribute__((aligned(2)))
                                           device_descriptor=
 {
@@ -203,12 +207,29 @@ static const struct usb_string_descriptor usb_string_plain_product =
 USB_STRING_INITIALIZER(u"USB Drive");
 #endif
 
+#ifdef USB_ENABLE_AUDIO
+/* the iPod video's, on every iPod */
+#define USB_DAC_PRODUCT_ID 0x1209
+/* this connection is the USB DAC's: its driver is on in no other (usb.c) */
+#define is_dac() (usb_cdrv_audio.enabled)
+#else
+#define USB_DAC_PRODUCT_ID USB_PRODUCT_ID
+#define is_dac() false
+#endif
+
+#ifdef HAVE_USB_FALLBACK
+static bool is_plain_drive(void)
+{
+    return !is_dac() && usb_fallback_plain();
+}
+#endif
+
 /* a string below USB_STRING_INDEX_MAX, the plain drive's names in place of
    the iPod's after USB Drive's fallback */
 static const struct usb_string_descriptor* usb_string_at(int index)
 {
 #ifdef HAVE_USB_FALLBACK
-    if(usb_fallback_plain()) {
+    if(is_plain_drive()) {
         if(index == USB_STRING_INDEX_MANUFACTURER)
             return &usb_string_plain_manufacturer;
         if(index == USB_STRING_INDEX_PRODUCT)
@@ -725,6 +746,13 @@ static void usb_core_set_serial_function_id(void)
             id |= 1 << i;
 
     usb_string_iSerial.wString[0] = hex[id];
+#else
+    /* one letter more for the USB DAC; without a number none was written, nor
+       the letter before it overwritten */
+    if(is_dac() && device_descriptor.iSerialNumber != 0) {
+        usb_string_iSerial.wString[(usb_string_iSerial.bLength - 2) / 2] = 'A';
+        usb_string_iSerial.bLength += 2;
+    }
 #endif
 }
 
@@ -939,12 +967,13 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
         case USB_DT_DEVICE:
             device_descriptor.bNumConfigurations = num_configs();
 #ifdef HAVE_USB_FALLBACK
-            device_descriptor.idVendor = usb_fallback_plain()
+            device_descriptor.idVendor = is_plain_drive()
                                          ? USB_PLAIN_VENDOR_ID : USB_VENDOR_ID;
-            device_descriptor.idProduct = usb_fallback_plain()
+            device_descriptor.idProduct = is_plain_drive()
                                           ? USB_PLAIN_PRODUCT_ID
+                                          : is_dac() ? USB_DAC_PRODUCT_ID
                                           : USB_PRODUCT_ID;
-            device_descriptor.bcdDevice = usb_fallback_plain()
+            device_descriptor.bcdDevice = is_plain_drive()
                                           ? USB_PLAIN_BCD_DEVICE : BCD_DEVICE;
 #endif
             ptr = &device_descriptor;

@@ -24892,7 +24892,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ROW
-  desc: in Settings > Connections, its first row, with its value at the right: whether a computer the iPod is connected to gets its disk to sync, or the iPod only charges. Short, as its value goes beside it
+  desc: in Settings > Connections, its first row, with its value at the right: whether a computer the iPod is connected to gets its disk to sync, plays its sound through the iPod, or only charges it. Short, as its value goes beside it
   user: core
   <source>
     *: "USB"
@@ -24934,7 +24934,7 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK
-  desc: a value of USB (LANG_USB_ROW): at each connection to a computer the iPod asks whether to sync or only charge. Short, beside USB on the row
+  desc: a value of USB (LANG_USB_ROW): at each connection to a computer the iPod asks whether to sync, only charge or play the computer's sound. Short, beside USB on the row
   user: core
   <source>
     *: "Ask Every Time"
@@ -24951,10 +24951,10 @@
   desc: the hint in the band under Settings > Connections while USB (LANG_USB_ROW) is selected, two lines at most: the values other than Sync it has. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
   user: core
   <source>
-    *: "Charge Only, or ask each time it connects to a computer."
+    *: "Charge Only, ask each time it connects, or play a computer's sound."
   </source>
   <dest>
-    *: "Recharge seule, ou demander à chaque connexion à un ordinateur."
+    *: "Recharge seule, demander à chaque fois ou diffuser le son de l'ordinateur."
   </dest>
   <voice>
     *: ""
@@ -25004,13 +25004,13 @@
 </phrase>
 <phrase>
   id: LANG_USB_ASK_TITLE
-  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync and Charge Only: whether the computer gets the disk to sync. One line in the title bar
+  desc: the title of the list shown as the iPod connects to a computer with USB set to Ask Every Time, its rows Sync, Charge Only and USB DAC: the connection itself, which suits all three, not a question about syncing. One line in the title bar
   user: core
   <source>
-    *: "Sync with this computer?"
+    *: "Connect to Computer"
   </source>
   <dest>
-    *: "Synchroniser avec cet ordinateur ?"
+    *: "Relier à l'ordinateur"
   </dest>
   <voice>
     *: ""
@@ -28949,6 +28949,34 @@
   </source>
   <dest>
     *: "Les deux canaux sont diffusés dans chaque oreille, pour écouter avec un seul écouteur."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_USB_DAC_MODE
+  desc: a value of USB (LANG_USB_ROW): the iPod is a computer's sound card, which plays its sound in the iPod's headphones, and has no disk. Also the third answer in the question at connection (LANG_USB_ASK_TITLE), and the title of the screen shown while it is one. The technical name of such a device (DAC, digital-to-analog converter), as the language's audio shops write it. Short, beside USB on the row
+  user: core
+  <source>
+    *: "USB DAC"
+  </source>
+  <dest>
+    *: "DAC USB"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_USB_DAC
+  desc: the hint under USB's list while USB DAC (LANG_USB_DAC_MODE) is selected, two lines at most: the computer's sound plays through the iPod, which charges meanwhile and has no disk to sync. No percent sign: tools/updatelang reads one as a format and puts English in place of the translation
+  user: core
+  <source>
+    *: "The computer plays its sound through the iPod, which charges and won't sync."
+  </source>
+  <dest>
+    *: "L'ordinateur diffuse son audio sur l'iPod, qui se recharge sans se synchroniser."
   </dest>
   <voice>
     *: ""

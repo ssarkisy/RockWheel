@@ -79,6 +79,13 @@
 #include "list.h"
 #include "menu.h"
 #endif
+#ifdef HAVE_USB_DAC
+#include "audio.h"
+#include "plugin.h"
+#include "radio.h"
+#include "sound.h"
+#include "wheel_policy.h"
+#endif
 
 struct usb_screen_vps_t
 {
@@ -995,11 +1002,22 @@ struct car_words
 };
 
 static int car_percent, car_bar_y;
-/* sign_library: the screen this file drew last is Updating Library's, the
-   only one whose arrows the polls turn (library_screen_turn()); any other
-   screen drawn here clears it. sign_ejected: it is Classic's after an eject
-   (usb_charge_after_session_open()) */
-static bool sign_library, sign_ejected;
+/* the sign screen this file drew last (sign_screen_show()) */
+static enum sign_kind
+{
+    SIGN_CAR,     /* or none */
+    SIGN_LIBRARY, /* Updating Library's, the only one whose arrows the polls
+                     turn (library_screen_turn()): any other screen drawn here
+                     ends it (sign_library_over()) */
+    SIGN_EJECTED, /* Classic's after an eject (usb_charge_after_session_open()) */
+    SIGN_DAC,     /* the USB DAC's (dac_screen_run()) */
+} sign_kind;
+
+static void sign_library_over(void)
+{
+    if (sign_kind == SIGN_LIBRARY)
+        sign_kind = SIGN_CAR;
+}
 /* The car's, Updating Library's or Not Enough Space's screen as last shown:
    its words, Not Enough Space's text (NULL for the others), step and battery
    (sign_battery_now()). car_screen_bar() and library_screen_turn() as the
@@ -1424,10 +1442,21 @@ static void modern_car_draw(struct screen *screen, const struct car_words *words
     const struct ui_theme_look *const look = ui_theme_look(dark);
     modern_car_chrome(screen, dark, look);
     /* the car's ink with a clear row over and under it, as its canvas placed
-       it; the library's sign likewise */
-    const unsigned char *const sign = sign_library ? modern_lib_alpha : modern_car_alpha;
-    const int sign_w = sign_library ? MODERN_LIB_W : MODERN_CAR_W;
-    const int sign_h = sign_library ? MODERN_LIB_H : MODERN_CAR_H;
+       it; the library's sign and the USB DAC's, the USB screen's, likewise */
+    const unsigned char *sign = modern_car_alpha;
+    int sign_w = MODERN_CAR_W, sign_h = MODERN_CAR_H;
+    if (sign_kind == SIGN_LIBRARY)
+    {
+        sign = modern_lib_alpha;
+        sign_w = MODERN_LIB_W;
+        sign_h = MODERN_LIB_H;
+    }
+    else if (sign_kind == SIGN_DAC)
+    {
+        sign = modern_usb_usb_alpha;
+        sign_w = MODERN_USB_USB_W;
+        sign_h = MODERN_USB_USB_H;
+    }
     const int top = MODERN_USB_STATUS + 1, car_h = sign_h + 2;
     const int block = car_h + MODERN_USB_TEXT_GAP + car_words_h(words) + CAR_BAR_GAP
                       + CAR_CAPSULE_H;
@@ -1512,7 +1541,12 @@ static void dieter_car_draw(struct screen *screen, const struct car_words *words
     screen->set_drawmode(DRMODE_FG);
     screen->set_foreground(ui_colour(UI_COLOUR_TEXT));
     const int canvas_y = LCD_HEIGHT * 44 / 100 - lift;
-    if (sign_library) /* the arrows alone: its USB sign, in its place */
+    if (sign_kind == SIGN_DAC) /* Modern's: its own USB sign is the sync's */
+        lcd_alpha_bitmap_part(modern_usb_usb_alpha, 0, 0, MODERN_USB_USB_W,
+                              (LCD_WIDTH - MODERN_USB_USB_W) / 2,
+                              canvas_y - MODERN_USB_USB_H / 2,
+                              MODERN_USB_USB_W, MODERN_USB_USB_H);
+    else if (sign_kind == SIGN_LIBRARY) /* the arrows alone: its USB sign, in its place */
         lcd_alpha_bitmap_part(dieter_usb_alpha, 0, 0, DIETER_USB_W,
                               (LCD_WIDTH - DIETER_USB_W) / 2, canvas_y - DIETER_USB_H / 2,
                               DIETER_USB_W, DIETER_USB_H);
@@ -1591,7 +1625,10 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
                                         + NEO_CAR_BAR_H, count_font);
     car_y -= lift;
     words_y -= lift;
-    neo_sign_draw(sign_library ? GLASS_SYNC : GLASS_CAR, car_y);
+    if (sign_kind == SIGN_DAC)
+        glass_draw_connector(false, 0, car_y, LCD_WIDTH, NEO_USB_USB_H);
+    else
+        neo_sign_draw(sign_kind == SIGN_LIBRARY ? GLASS_SYNC : GLASS_CAR, car_y);
     car_words_draw(screen, words, words_y, ui_colour(UI_COLOUR_TEXT));
     car_bar_y = words_y + car_words_h(words) + CAR_BAR_GAP;
     neo_car_bar();
@@ -1600,9 +1637,8 @@ static void neo_car_draw(struct screen *screen, const struct car_words *words)
     count_ground = ui_colour(UI_COLOUR_GROUND);
 }
 
-/* The car's screen or Updating Library's, by sign_library: the theme's whole
-   screen with text's words and the update's step k of n (n 0 none), the bar
-   at percent and the count */
+/* The sign screen of sign_kind: the theme's whole screen with text's words
+   and the update's step k of n (n 0 none), the bar at percent and the count */
 static void sign_screen_show(const char *text, int percent, const char *count,
                              int k, int n)
 {
@@ -1622,7 +1658,7 @@ static void sign_screen_show(const char *text, int percent, const char *count,
 #endif
     car_percent = MIN(MAX(percent, 0), 100);
     count_font = -1;
-    if (sign_library)
+    if (sign_kind == SIGN_LIBRARY)
     {
         count_font = font_find(ui_font_file(UI_FONT_SUBLINE));
         if (count_font < 0)
@@ -1633,7 +1669,13 @@ static void sign_screen_show(const char *text, int percent, const char *count,
     car_words_fit(&words, text, k, n);
     const char *const line1 = words.lines > 1 ? words.line[1] : NULL;
     /* Classic's library sign: the sync arrows, at their step now */
-    const int arrows = sign_library ? sync_arrows_turn() : -1;
+    const int arrows = sign_kind == SIGN_LIBRARY ? sync_arrows_turn() : -1;
+    static const unsigned char classic_signs[] = {
+        [SIGN_CAR] = CLASSIC_SIGN_CAR,
+        [SIGN_LIBRARY] = CLASSIC_SIGN_LIBRARY,
+        [SIGN_EJECTED] = CLASSIC_SIGN_EJECTED,
+        [SIGN_DAC] = CLASSIC_SIGN_DAC,
+    };
     if (theme == UI_THEME_MODERN || theme == UI_THEME_DIETER || theme == UI_THEME_NEO)
     {
         if (theme == UI_THEME_MODERN)
@@ -1650,8 +1692,9 @@ static void sign_screen_show(const char *text, int percent, const char *count,
         /* its USB screen's title bar with the name, and its ground */
         classic5g_usb_prepare();
         classic5g_car_frame(classic5g_usb_name, FONT_UI);
-        classic5g_car_draw(classic_usb_level(), arrows, words.line[0], line1,
-                           words.font, car_percent, count, count_font);
+        classic5g_car_draw(classic_usb_level(), classic_signs[sign_kind], arrows,
+                           words.line[0], line1, words.font, car_percent, count,
+                           count_font);
         classic5g_usb_pct();
         sync_shown = arrows;
     }
@@ -1661,10 +1704,8 @@ static void sign_screen_show(const char *text, int percent, const char *count,
         classic_usb_prepare();
         classic_usb_pct_now();
         classic_car_draw(classic_usb_name, classic_bar_font(), classic_usb_name_x,
-                         classic_usb_level(),
-                         sign_ejected ? CLASSIC_SIGN_EJECTED
-                         : sign_library ? CLASSIC_SIGN_LIBRARY : CLASSIC_SIGN_CAR,
-                         arrows, words.line[0], line1, words.font, car_percent, count,
+                         classic_usb_level(), classic_signs[sign_kind], arrows,
+                         words.line[0], line1, words.font, car_percent, count,
                          count_font);
         sync_shown = arrows;
     }
@@ -1675,8 +1716,7 @@ static void sign_screen_show(const char *text, int percent, const char *count,
 
 void car_screen_show(int percent)
 {
-    sign_library = false;
-    sign_ejected = false;
+    sign_kind = SIGN_CAR;
     sign_screen_show(str(LANG_CAR_PREPARING), percent, NULL, 0, 0);
 }
 
@@ -1705,8 +1745,7 @@ static int eject_percent(const char *words, int percent)
 /* its look with the bar at percent */
 static void eject_sign_draw(int percent)
 {
-    sign_library = false;
-    sign_ejected = true;
+    sign_kind = SIGN_EJECTED;
     sign_screen_show(str(LANG_USB_OK_TO_DISCONNECT_TITLE), percent, NULL, 0, 0);
 }
 
@@ -1722,13 +1761,14 @@ static const char *library_words;
 static int library_k, library_n;
 static char library_count[64]; /* root_menu.c's shown_count's */
 
-/* draws the car's or Updating Library's screen whole again, its bar where it
-   is, if its battery shows otherwise now; true if so */
+/* draws the sign screen whole again, its bar where it is, if its battery
+   shows otherwise now; true if so */
 static bool sign_screen_again(void)
 {
     if (!sign_shown.text || sign_shown.body || sign_battery_now() == sign_shown.battery)
         return false;
-    sign_screen_show(sign_shown.text, car_percent, sign_library ? library_count : NULL,
+    sign_screen_show(sign_shown.text, car_percent,
+                     sign_kind == SIGN_LIBRARY ? library_count : NULL,
                      sign_shown.k, sign_shown.n);
     return true;
 }
@@ -1748,15 +1788,14 @@ void library_screen_show(const char *words, const char *count, int percent,
         return;
     }
 #endif
-    sign_library = true;
-    sign_ejected = false;
+    sign_kind = SIGN_LIBRARY;
     sign_screen_show(words, percent, count, k, n);
 }
 
 void library_screen_bar(int percent)
 {
 #ifdef HAVE_USB_ASK
-    if (sign_ejected)
+    if (sign_kind == SIGN_EJECTED)
     {
         if (usb_inserted())
             car_screen_bar(eject_percent(library_words, percent));
@@ -1772,7 +1811,7 @@ void library_screen_bar(int percent)
 void library_screen_turn(void)
 {
     const int theme = global_settings.ui_theme;
-    if (!sign_library)
+    if (sign_kind != SIGN_LIBRARY)
         return;
     /* the caller's viewport is kept: a poll comes from the middle of its work */
     struct viewport *const last_vp = lcd_set_viewport(NULL);
@@ -1792,7 +1831,7 @@ void library_screen_turn(void)
 void library_screen_count(const char *count)
 {
     strmemccpy(library_count, count ? count : "", sizeof(library_count));
-    if (!sign_library)
+    if (sign_kind != SIGN_LIBRARY)
         return;
     lcd_set_viewport(NULL);
     const int theme = global_settings.ui_theme;
@@ -2017,7 +2056,7 @@ void no_space_screen_show(const char *title, const char *text)
 {
     const int theme = global_settings.ui_theme;
     struct screen *screen = &screens[SCREEN_MAIN];
-    sign_library = false;
+    sign_library_over();
     sign_shown = (struct sign_shown){ title, text, 0, 0, sign_battery_now() };
     /* the whole screen's viewport, as the car's */
     lcd_set_viewport(NULL);
@@ -2076,7 +2115,7 @@ void no_space_screen_battery(void)
 static void ipod_usb_draw(struct screen *screen, struct viewport *parent)
 {
     struct viewport *last_vp = screen->set_viewport(parent);
-    sign_library = false; /* no arrows of Updating Library's turn over it */
+    sign_library_over(); /* no arrows of it turn over this */
     sign_shown.text = sign_shown.body = NULL;
 
     ipod_usb_parent = parent;
@@ -2900,7 +2939,7 @@ static void charge_draw(struct viewport *parent)
 {
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(parent);
-    sign_library = false; /* as over the USB screens */
+    sign_library_over(); /* as over the USB screens */
     sign_shown.text = sign_shown.body = NULL;
     charge_charging = charging_state();
     charge_changing = false;
@@ -3002,24 +3041,23 @@ static void charge_screen_open(int words)
 }
 
 /* Draws the screen that follows an eject with the cable still in, as it
-   opens (usb_charge_after_session_open()): Classic's "OK to Disconnect" with
-   its bar empty, in another theme the charging screen without words, where
-   USB's screen was, the theme still off, and the display updated. Which
-   screens are up, the sign screen's kind (sign_library, sign_ejected), the
-   eject bar's progress and the charging words are left as they are; what a
-   draw keeps of what it drew (a sign's bar and count places, the arrows'
-   step, the battery's state shown) is this frame's: the screen opening next
-   draws it again the same, and any other sets its own as it is shown */
+   opens (usb_charge_after_session_open()): Classic's "OK to Disconnect"
+   with its bar empty, in another theme the charging screen without words,
+   where USB's screen was, the theme still off, and the display updated.
+   Which screens are up, the sign screen's kind (sign_kind), the eject bar's
+   progress and the charging words are left as they are; what a draw keeps
+   of what it drew (a sign's bar and count places, the arrows' step, the
+   battery's state shown) is this frame's: the screen opening next draws it
+   again the same, and any other sets its own as it is shown */
 static void usb_screen_draw_next(void)
 {
     ipod_usb_prepare();
     if (classic7g_power())
     {
-        const bool library = sign_library, ejected = sign_ejected;
+        const enum sign_kind kind = sign_kind;
         const struct sign_shown shown = sign_shown;
         eject_sign_draw(0);
-        sign_library = library;
-        sign_ejected = ejected;
+        sign_kind = kind;
         sign_shown = shown;
     }
     else
@@ -3103,14 +3141,21 @@ static void charge_screen_run(int words)
     charge_screen_close();
 }
 
+/* the answers' rows, ANSWER_SYNC's first, and what else ends the question */
+static const int charge_answers[] = {
+    LANG_USB_SYNC, LANG_USB_CHARGE_ONLY,
+#ifdef HAVE_USB_DAC
+    LANG_USB_DAC_MODE,
+#endif
+};
+enum { ANSWER_NONE, ANSWER_SYNC, ANSWER_CHARGE, ANSWER_DAC, ANSWER_USB };
+
 static const char *charge_question_name(int item, void *data, char *buffer,
                                         size_t buffer_len)
 {
     (void)data; (void)buffer; (void)buffer_len;
-    return str(item == 0 ? LANG_USB_SYNC : LANG_USB_CHARGE_ONLY);
+    return str(charge_answers[item]);
 }
-
-enum { ANSWER_NONE, ANSWER_SYNC, ANSWER_CHARGE, ANSWER_USB };
 
 /* Ask Every Time's question, as a stock iPod's confirmation lists: a list in
    the theme with Sync first and selected. Menu is no answer, which charges;
@@ -3147,7 +3192,7 @@ static int charge_question(unsigned int seq)
     push_current_activity(ACTIVITY_OPTIONSELECT);
     gui_synclist_init(&lists, charge_question_name, NULL, false, 1, NULL);
     gui_synclist_set_title(&lists, str(LANG_USB_ASK_TITLE), Icon_NOICON);
-    gui_synclist_set_nb_items(&lists, 2);
+    gui_synclist_set_nb_items(&lists, ARRAYLEN(charge_answers));
     gui_synclist_select_item(&lists, 0);
     gui_synclist_draw(&lists);
     while (answer == ANSWER_NONE)
@@ -3156,7 +3201,7 @@ static int charge_question(unsigned int seq)
         if (list_do_action(CONTEXT_LIST|ALLOW_SOFTLOCK, HZ / 2, &lists, &action))
             continue;
         if (action == ACTION_STD_OK || action == ACTION_STD_CONTEXT)
-            answer = gui_synclist_get_sel_pos(&lists) == 0 ? ANSWER_SYNC : ANSWER_CHARGE;
+            answer = ANSWER_SYNC + gui_synclist_get_sel_pos(&lists);
         else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU)
             answer = ANSWER_CHARGE;
         else if (action != ACTION_NONE
@@ -3204,6 +3249,182 @@ static void charge_wait_for_disk(void)
         viewportmanager_theme_undo(i, false);
 }
 
+#ifdef HAVE_USB_DAC
+/* The USB DAC's screen, in the car's form: the USB screen's sign, the name and
+   the volume in the bar, empty while the computer's mute is on. The wheel
+   changes the volume as in Now Playing, and the computer's own changes are
+   shown. It stays until the cable is out or Menu, which ends the USB DAC: the
+   music's buffers are the driver's meanwhile, and nothing else can play */
+#define DAC_POLL         (HZ / 20)
+/* a notice to the USB thread that hasn't had its effect is given again */
+#define DAC_ASK_AGAIN    HZ
+#define DAC_CONNECT_WAIT (10 * HZ)
+#define DAC_MEMORY_WAIT  (3 * HZ)
+#define DAC_END_WAIT     (4 * HZ)
+
+static int dac_volume_percent(void)
+{
+    int count;
+    const int step = volume_get_step(&count);
+    return usb_audio_get_muted() ? 0 : step * 100 / MAX(count, 1);
+}
+
+/* Waits for a button and has the events done. False once another session has
+   been, whose screen came over this one */
+static bool dac_button(long *button)
+{
+    *button = button_get_w_tmo(DAC_POLL);
+    if (IS_SYSEVENT(*button))
+        default_event_handler(*button);
+    return *button != SYS_USB_CONNECTED;
+}
+
+/* Ask Every Time answered USB DAC: true once the connection is its */
+static bool dac_connect(void)
+{
+    const long end = current_tick + DAC_CONNECT_WAIT;
+    long ask = current_tick, button;
+    while (usb_dac() == USB_DAC_NONE)
+    {
+        if (!usb_inserted() || TIME_AFTER(current_tick, end))
+            return false;
+        if (!TIME_BEFORE(current_tick, ask))
+        {
+            usb_offer_dac();
+            ask = current_tick + DAC_ASK_AGAIN;
+        }
+        if (!dac_button(&button))
+            return false;
+    }
+    return true;
+}
+
+/* The wheel as Now Playing takes it (wps.c), which lifts the computer's mute,
+   and the volume the computer asked for since. Neither is written to the disk
+   (settings_hold_volume()), as the iPod's own comes back at the end */
+static void dac_volume(long button)
+{
+    int volume;
+    if (usb_audio_take_volume(&volume) && volume != global_status.volume)
+    {
+        global_status.volume = volume;
+        sound_set_volume(volume);
+    }
+#ifdef HAVE_SCROLLWHEEL
+    if (!IS_SYSEVENT(button) && (button & (BUTTON_SCROLL_FWD | BUTTON_SCROLL_BACK)))
+    {
+        const int steps = MIN(wheel_event_steps(button_get_data()), 6);
+        usb_audio_unmute();
+        adjust_volume(button & BUTTON_SCROLL_FWD ? steps : -steps);
+    }
+#endif
+    car_screen_bar(dac_volume_percent());
+}
+
+/* Gives the driver the output while it waits for it: at the first configuration
+   and after each of the host's others. The music stops, its place kept, and its
+   buffer goes, as the driver's come out of it. False without the memory for
+   them for DAC_MEMORY_WAIT */
+static bool dac_give_output(long *ask, bool *stopped, long *no_memory)
+{
+    if (usb_dac() != USB_DAC_WAITS)
+    {
+        *ask = current_tick;
+        *no_memory = 0;
+        return true;
+    }
+    const bool failed = usb_audio_get_alloc_failed();
+    if (!failed)
+        *no_memory = 0;
+    else if (!*no_memory)
+        *no_memory = current_tick | 1;
+    else if (TIME_AFTER(current_tick, *no_memory + DAC_MEMORY_WAIT))
+        return false;
+    if (TIME_BEFORE(current_tick, *ask))
+        return true;
+    if (!*stopped || failed || audio_status())
+    {
+#if CONFIG_TUNER
+        /* here and not as the driver takes the output, on the USB thread */
+        radio_stop();
+#endif
+        audio_hard_stop();
+    }
+    *stopped = true;
+    usb_audio_output_free();
+    *ask = current_tick + DAC_ASK_AGAIN;
+    return true;
+}
+
+/* Until Menu, the cable out or the connection no longer the USB DAC's; false
+   for want of memory */
+static bool dac_screen_loop(void)
+{
+    long ask = current_tick, no_memory = 0, button;
+    bool stopped = false;
+    while (usb_inserted() && usb_dac() != USB_DAC_NONE)
+    {
+        /* the screen of this one, whose number a reconnect changes */
+        const unsigned int seq = usb_charge_host();
+        if (seq)
+            charge_shown = seq;
+        if (!dac_give_output(&ask, &stopped, &no_memory))
+            return false;
+        if (!dac_button(&button) || button == BUTTON_MENU)
+            break;
+        dac_volume(button);
+    }
+    return true;
+}
+
+/* Ends the USB DAC with the cable still in, and waits for the driver to give
+   its buffers back, before which nothing plays */
+static void dac_end(void)
+{
+    const long end = current_tick + DAC_END_WAIT;
+    long ask = current_tick, button;
+    while (TIME_BEFORE(current_tick, end)
+           && (usb_audio_get_active() || (usb_inserted() && usb_dac() != USB_DAC_NONE)))
+    {
+        if (usb_inserted() && !TIME_BEFORE(current_tick, ask))
+        {
+            usb_end_dac();
+            ask = current_tick + DAC_ASK_AGAIN;
+        }
+        if (!dac_button(&button))
+            break;
+    }
+}
+
+static void dac_screen_run(bool offered)
+{
+    /* the session's volume is the session's: a computer sets its own as it
+       connects, and the iPod's music would be left at it */
+    settings_hold_volume(true);
+    bool memory = true;
+    charge_screen_begin();
+    sign_kind = SIGN_DAC;
+    sign_screen_show(str(LANG_USB_DAC_MODE), dac_volume_percent(), NULL, 0, 0);
+    FOR_NB_SCREENS(i)
+        screens[i].backlight_on();
+    if (!offered || dac_connect())
+    {
+        memory = dac_screen_loop();
+        dac_end();
+    }
+    const int volume = global_status.volume;
+    settings_hold_volume(false);
+    if (global_status.volume != volume)
+        setvol();
+    sign_kind = SIGN_CAR;
+    sign_shown.text = NULL;
+    charge_screen_release();
+    charge_screen_close();
+    if (!memory && usb_inserted())
+        charge_screen_run(LANG_USB_NOT_SYNCING);
+}
+#endif
+
 bool usb_charge_screen_due(void)
 {
     const unsigned int seq = usb_charge_host();
@@ -3218,11 +3439,23 @@ long usb_charge_screen(void)
     const unsigned int seq = usb_charge_host();
     if (!usb_charge_screen_due())
         return 0;
+#ifdef HAVE_USB_DAC
+    /* Not over a plugin, whose memory and sound go as it leaves: the main
+       menu's loop shows it then */
+    if (usb_dac() != USB_DAC_NONE && plugin_is_running())
+        return SYS_USB_CONNECTED;
+#endif
     charge_shown = seq;
     charge_up = true;
     int answer = usb_charge_host_asks() ? charge_question(seq) : ANSWER_CHARGE;
     if (answer == ANSWER_SYNC)
         charge_wait_for_disk();
+#ifdef HAVE_USB_DAC
+    else if (answer == ANSWER_DAC && plugin_is_running())
+        dac_connect();
+    else if (answer == ANSWER_DAC || usb_dac() != USB_DAC_NONE)
+        dac_screen_run(answer == ANSWER_DAC);
+#endif
     else if (answer == ANSWER_CHARGE && usb_charge_host() == seq)
         charge_screen_run(LANG_USB_NOT_SYNCING);
     charge_up = false;
@@ -3292,7 +3525,8 @@ void usb_charge_after_session(bool wait, int was)
         }
     }
     charge_screen_close();
-    sign_ejected = false;
+    if (sign_kind == SIGN_EJECTED)
+        sign_kind = SIGN_CAR;
     /* the screens as before this session's: one within it (a session during
        its loop) restores its own, never the outer one's */
     charge_up = was & USB_SCREEN_WAS_CHARGE;

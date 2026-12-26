@@ -68,6 +68,10 @@ enum
     USB_FALLBACK_CAR,       /* Car changed: the iPod's IDs, its new offer */
     USB_FALLBACK_EJECTED,   /* the disk given back after an eject: kept */
     USB_FALLBACK_SYNC,      /* Ask Every Time answered Sync: kept */
+#ifdef HAVE_USB_DAC
+    USB_FALLBACK_DAC,       /* the USB DAC begins or ends, no drive: the
+                               iPod's IDs again */
+#endif
 #ifdef USB_SILENT_RECONNECT
     USB_FALLBACK_SILENT,    /* the bus went silent amid a command: kept */
 #endif
@@ -129,7 +133,8 @@ bool usb_fallback_due(void);
  * marked, and the plain drive's IDs for the connections that follow */
 void usb_fallback_take(void);
 /* A connection's end (USB_FALLBACK_*), the stack still on: the plain
- * drive's noted; the cable pulled or Car changed, the iPod's IDs again */
+ * drive's noted; the cable pulled, Car changed or the USB DAC, the iPod's
+ * IDs again */
 void usb_fallback_ended(int how);
 #else
 static inline bool usb_fallback_plain(void) { return false; }
