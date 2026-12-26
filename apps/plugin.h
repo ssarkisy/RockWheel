@@ -87,7 +87,8 @@ int plugin_open(const char *plugin, const char *parameter);
 #include "metadata.h"
 #include "sound.h"
 #include "audio.h"
-#include "hw_h264.h"
+#include "hw_video_decoder.h"
+#include "hw_video_display.h"
 #include "voice_thread.h"
 #include "root_menu.h"
 #include "talk.h"
@@ -195,7 +196,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * number. The counts of the core's and the Extras' phrases are in it too, as
  * a plugin takes its words by their numbers, and so is the database's count
  * of tags, as a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 179
+#define PLUGIN_API_REVISION 180
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1081,8 +1082,8 @@ struct plugin_api {
     int (*path_strip_volume)(const char *name, const char **nameptr, bool greedy);
 #endif
 
-#ifdef HAVE_HW_H264
-    const struct hw_h264_api *hw_h264;
+#ifdef HAVE_HW_VIDEO_DECODER
+    const struct hw_video_decoder_api *(*get_hw_decoder)(int codec);
 #endif
 #ifdef HAVE_JPEG
     int (*clip_jpeg_fd)(int fd, int flags, unsigned long jpeg_size,
@@ -1342,6 +1343,9 @@ struct plugin_api {
 #ifdef HAVE_TAGCACHE
     /* True for a song of a name's merged compilations (tagcache.h). */
     bool (*tagcache_track_merged)(int idx_id);
+#endif
+#ifdef HAVE_HW_VIDEO_DECODER
+    bool (*lcd_active)(void);
 #endif
 };
 

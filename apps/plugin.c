@@ -905,8 +905,8 @@ static const struct plugin_api rockbox_api = {
     path_strip_volume,
 #endif
 
-#ifdef HAVE_HW_H264
-    &target_hw_h264_api,
+#ifdef HAVE_HW_VIDEO_DECODER
+    target_get_hw_decoder,
 #endif
 #ifdef HAVE_JPEG
     clip_jpeg_fd,
@@ -1070,6 +1070,9 @@ static const struct plugin_api rockbox_api = {
     font_fitcopy,
 #ifdef HAVE_TAGCACHE
     tagcache_track_merged,
+#endif
+#ifdef HAVE_HW_VIDEO_DECODER
+    lcd_active,
 #endif
 };
 
