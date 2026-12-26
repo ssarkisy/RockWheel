@@ -800,13 +800,11 @@ static bool usb_iap_fast_transfer_complete(int ep, int dir, int status, int leng
 }
 
 static void respond_zero(struct usb_ctrlrequest* req, uint8_t* reqdata, size_t reqdata_size) {
-    if(req->wLength > reqdata_size) {
-        ERROR("required data too long %u > %u", req->wLength, reqdata_size);
-        usb_core_control_response(USB_CONTROL_STALL, NULL, 0);
-    } else {
-        memset(reqdata, 0, req->wLength);
-        usb_core_control_response(USB_CONTROL_ACK, reqdata, req->wLength);
-    }
+    /* a car asks for input reports longer than the buffer: answered short,
+       not a multiple of a packet so that it ends the data, rather than STALLed */
+    const size_t len = req->wLength <= reqdata_size ? req->wLength : reqdata_size - 1;
+    memset(reqdata, 0, len);
+    usb_core_control_response(USB_CONTROL_ACK, reqdata, len);
 }
 
 static bool control_request_if_std(struct usb_ctrlrequest* req, uint8_t* reqdata, size_t reqdata_size) {

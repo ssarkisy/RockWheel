@@ -276,6 +276,9 @@ bool iap2_link_sent(void)
     if (!seen || !tx_busy)
         return false;
     tx_busy = false;
+    if (tx_stuck_logged)
+        iap2_log("iap2 report gone after %ld ms",
+                 (current_tick - tx_started) * 1000 / HZ);
     tx_stuck_logged = false;
     if (tx_slot && tx_off >= tx_len)
     {
@@ -678,7 +681,7 @@ bool iap2_link_tick(void)
     {
         /* the car has stopped collecting the interrupt endpoint, or the
          * controller has lost the transfer */
-        iap2_log("iap2 report not taken for a second");
+        iap2_log("iap2 report not taken for a second%s", iap2_port_send_state());
         tx_stuck_logged = true;
     }
     if (link_up)
