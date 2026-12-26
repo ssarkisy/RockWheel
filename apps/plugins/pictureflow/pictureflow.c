@@ -2958,7 +2958,7 @@ static int id3_get_index(struct mp3entry *id3)
                 return i;
         }
     }
-    rb->splash(HZ/2, "Album Not Found!");
+    /* a book or a podcast has no album here: the last one shown */
     return pf_cfg.last_album;
 }
 
@@ -5779,7 +5779,7 @@ static bool sort_albums(int new_sorting, bool from_settings)
     is_initial_slide = true;
     create_pf_thread();
 
-    reselect(hash_album, hash_artist); /* splash if not found */
+    reselect(hash_album, hash_artist);
 
 #ifdef USEGSLIB
     if (!from_settings)
@@ -8280,7 +8280,7 @@ static bool reinit(void)
     if (init())
     {
         wheel_start();
-        reselect(hash_album, hash_artist); /* splash if not found */
+        reselect(hash_album, hash_artist);
 #ifdef USEGSLIB
         grey_show(true);
 #endif
@@ -11571,7 +11571,7 @@ enum plugin_status plugin_start(const void *parameter)
     const bool started = init();
     if (started)
     {
-        set_initial_slide(file_id3 ? file : NULL); /* may call splash */
+        set_initial_slide(file_id3 ? file : NULL);
 #ifdef ITUNESDB_HAVE_ART
         if (back_state && !select_album(back_album, back_artist))
             back_sel = -1;
