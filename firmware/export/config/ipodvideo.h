@@ -45,6 +45,17 @@
 /* define this to enable JPEG decoding */
 #define HAVE_JPEG
 
+#ifndef BOOTLOADER
+/* The BCM decodes H.264 with a program of its own and shows it itself
+   (h264-bcm.c); in the simulator a stand-in for it (video-decoder-sdl.c) */
+#define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
+#define HAVE_HW_VIDEO_AHEAD
+
+/* Finder's videos, a list of their own (apps/video_library.h) under Videos in
+   the main menu, played by h264_player */
+#define HAVE_VIDEOS_MENU
+#endif
+
 /* define this if you have access to the quickscreen */
 #define HAVE_QUICKSCREEN
 

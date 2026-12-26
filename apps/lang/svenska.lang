@@ -29148,15 +29148,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Videos"
+    videos_menu: "Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Videor"
+    videos_menu: "Videor"
   </dest>
   <voice>
     *: none
-    ipod6g: "Videor"
+    videos_menu: "Videor"
   </voice>
 </phrase>
 <phrase>
@@ -29165,15 +29165,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Movies"
+    videos_menu: "Movies"
   </source>
   <dest>
     *: none
-    ipod6g: "Filmer"
+    videos_menu: "Filmer"
   </dest>
   <voice>
     *: none
-    ipod6g: "Filmer"
+    videos_menu: "Filmer"
   </voice>
 </phrase>
 <phrase>
@@ -29182,15 +29182,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "TV Shows"
+    videos_menu: "TV Shows"
   </source>
   <dest>
     *: none
-    ipod6g: "TV-program"
+    videos_menu: "TV-program"
   </dest>
   <voice>
     *: none
-    ipod6g: "TV-program"
+    videos_menu: "TV-program"
   </voice>
 </phrase>
 <phrase>
@@ -29199,15 +29199,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Music Videos"
+    videos_menu: "Music Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Musikvideor"
+    videos_menu: "Musikvideor"
   </dest>
   <voice>
     *: none
-    ipod6g: "Musikvideor"
+    videos_menu: "Musikvideor"
   </voice>
 </phrase>
 <phrase>
@@ -29216,15 +29216,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Video Podcasts"
+    videos_menu: "Video Podcasts"
   </source>
   <dest>
     *: none
-    ipod6g: "Videopodcaster"
+    videos_menu: "Videopodcaster"
   </dest>
   <voice>
     *: none
-    ipod6g: "Videopodcaster"
+    videos_menu: "Videopodcaster"
   </voice>
 </phrase>
 <phrase>
@@ -29233,15 +29233,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Season %d"
+    videos_menu: "Season %d"
   </source>
   <dest>
     *: none
-    ipod6g: "Säsong %d"
+    videos_menu: "Säsong %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29250,15 +29250,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "No Videos"
+    videos_menu: "No Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Inga videor"
+    videos_menu: "Inga videor"
   </dest>
   <voice>
     *: none
-    ipod6g: "Inga videor"
+    videos_menu: "Inga videor"
   </voice>
 </phrase>
 <phrase>
@@ -29267,15 +29267,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "This video can't be played"
+    videos_menu: "This video can't be played"
   </source>
   <dest>
     *: none
-    ipod6g: "Den här videon kan inte spelas upp"
+    videos_menu: "Den här videon kan inte spelas upp"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29284,15 +29284,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Video"
+    videos_menu: "%d Video"
   </source>
   <dest>
     *: none
-    ipod6g: "%d video"
+    videos_menu: "%d video"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29301,15 +29301,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d videor"
+    videos_menu: "%d videor"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29318,15 +29318,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d videor"
+    videos_menu: "%d videor"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29335,15 +29335,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episode"
+    videos_menu: "%d episode"
   </source>
   <dest>
     *: none
-    ipod6g: "%d avsnitt"
+    videos_menu: "%d avsnitt"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29352,15 +29352,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d avsnitt"
+    videos_menu: "%d avsnitt"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29369,15 +29369,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d avsnitt"
+    videos_menu: "%d avsnitt"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>

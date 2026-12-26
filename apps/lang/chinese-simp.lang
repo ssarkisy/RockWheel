@@ -29278,15 +29278,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Videos"
+    videos_menu: "Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "视频"
+    videos_menu: "视频"
   </dest>
   <voice>
     *: none
-    ipod6g: "视频"
+    videos_menu: "视频"
   </voice>
 </phrase>
 <phrase>
@@ -29295,15 +29295,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Movies"
+    videos_menu: "Movies"
   </source>
   <dest>
     *: none
-    ipod6g: "影片"
+    videos_menu: "影片"
   </dest>
   <voice>
     *: none
-    ipod6g: "影片"
+    videos_menu: "影片"
   </voice>
 </phrase>
 <phrase>
@@ -29312,15 +29312,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "TV Shows"
+    videos_menu: "TV Shows"
   </source>
   <dest>
     *: none
-    ipod6g: "电视节目"
+    videos_menu: "电视节目"
   </dest>
   <voice>
     *: none
-    ipod6g: "电视节目"
+    videos_menu: "电视节目"
   </voice>
 </phrase>
 <phrase>
@@ -29329,15 +29329,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Music Videos"
+    videos_menu: "Music Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "音乐视频"
+    videos_menu: "音乐视频"
   </dest>
   <voice>
     *: none
-    ipod6g: "音乐视频"
+    videos_menu: "音乐视频"
   </voice>
 </phrase>
 <phrase>
@@ -29346,15 +29346,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Video Podcasts"
+    videos_menu: "Video Podcasts"
   </source>
   <dest>
     *: none
-    ipod6g: "视频播客"
+    videos_menu: "视频播客"
   </dest>
   <voice>
     *: none
-    ipod6g: "视频播客"
+    videos_menu: "视频播客"
   </voice>
 </phrase>
 <phrase>
@@ -29363,15 +29363,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Season %d"
+    videos_menu: "Season %d"
   </source>
   <dest>
     *: none
-    ipod6g: "第%d季"
+    videos_menu: "第%d季"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29380,15 +29380,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "No Videos"
+    videos_menu: "No Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "没有视频"
+    videos_menu: "没有视频"
   </dest>
   <voice>
     *: none
-    ipod6g: "没有视频"
+    videos_menu: "没有视频"
   </voice>
 </phrase>
 <phrase>
@@ -29397,15 +29397,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "This video can't be played"
+    videos_menu: "This video can't be played"
   </source>
   <dest>
     *: none
-    ipod6g: "无法播放此视频"
+    videos_menu: "无法播放此视频"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29414,15 +29414,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Video"
+    videos_menu: "%d Video"
   </source>
   <dest>
     *: none
-    ipod6g: "%d个视频"
+    videos_menu: "%d个视频"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29431,15 +29431,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d个视频"
+    videos_menu: "%d个视频"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29448,15 +29448,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d个视频"
+    videos_menu: "%d个视频"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29465,15 +29465,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episode"
+    videos_menu: "%d episode"
   </source>
   <dest>
     *: none
-    ipod6g: "%d集"
+    videos_menu: "%d集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29482,15 +29482,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d集"
+    videos_menu: "%d集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -29499,15 +29499,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d集"
+    videos_menu: "%d集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>

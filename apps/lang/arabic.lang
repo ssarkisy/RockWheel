@@ -20849,15 +20849,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Videos"
+    videos_menu: "Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "الفيديوهات"
+    videos_menu: "الفيديوهات"
   </dest>
   <voice>
     *: none
-    ipod6g: "الفيديوهات"
+    videos_menu: "الفيديوهات"
   </voice>
 </phrase>
 <phrase>
@@ -20866,15 +20866,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Movies"
+    videos_menu: "Movies"
   </source>
   <dest>
     *: none
-    ipod6g: "الأفلام"
+    videos_menu: "الأفلام"
   </dest>
   <voice>
     *: none
-    ipod6g: "الأفلام"
+    videos_menu: "الأفلام"
   </voice>
 </phrase>
 <phrase>
@@ -20883,15 +20883,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "TV Shows"
+    videos_menu: "TV Shows"
   </source>
   <dest>
     *: none
-    ipod6g: "البرامج التلفزيونية"
+    videos_menu: "البرامج التلفزيونية"
   </dest>
   <voice>
     *: none
-    ipod6g: "البرامج التلفزيونية"
+    videos_menu: "البرامج التلفزيونية"
   </voice>
 </phrase>
 <phrase>
@@ -20900,15 +20900,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Music Videos"
+    videos_menu: "Music Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "فيديوهات الموسيقى"
+    videos_menu: "فيديوهات الموسيقى"
   </dest>
   <voice>
     *: none
-    ipod6g: "فيديوهات الموسيقى"
+    videos_menu: "فيديوهات الموسيقى"
   </voice>
 </phrase>
 <phrase>
@@ -20917,15 +20917,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Video Podcasts"
+    videos_menu: "Video Podcasts"
   </source>
   <dest>
     *: none
-    ipod6g: "بودكاست الفيديو"
+    videos_menu: "بودكاست الفيديو"
   </dest>
   <voice>
     *: none
-    ipod6g: "بودكاست الفيديو"
+    videos_menu: "بودكاست الفيديو"
   </voice>
 </phrase>
 <phrase>
@@ -20934,15 +20934,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Season %d"
+    videos_menu: "Season %d"
   </source>
   <dest>
     *: none
-    ipod6g: "الموسم %d"
+    videos_menu: "الموسم %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20951,15 +20951,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "No Videos"
+    videos_menu: "No Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "لا توجد فيديوهات"
+    videos_menu: "لا توجد فيديوهات"
   </dest>
   <voice>
     *: none
-    ipod6g: "لا توجد فيديوهات"
+    videos_menu: "لا توجد فيديوهات"
   </voice>
 </phrase>
 <phrase>
@@ -20968,15 +20968,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "This video can't be played"
+    videos_menu: "This video can't be played"
   </source>
   <dest>
     *: none
-    ipod6g: "لا يمكن تشغيل هذا الفيديو"
+    videos_menu: "لا يمكن تشغيل هذا الفيديو"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20985,15 +20985,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Video"
+    videos_menu: "%d Video"
   </source>
   <dest>
     *: none
-    ipod6g: "الفيديوهات: %d"
+    videos_menu: "الفيديوهات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -21002,15 +21002,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "الفيديوهات: %d"
+    videos_menu: "الفيديوهات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -21019,15 +21019,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "الفيديوهات: %d"
+    videos_menu: "الفيديوهات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -21036,15 +21036,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episode"
+    videos_menu: "%d episode"
   </source>
   <dest>
     *: none
-    ipod6g: "الحلقات: %d"
+    videos_menu: "الحلقات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -21053,15 +21053,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "الحلقات: %d"
+    videos_menu: "الحلقات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -21070,15 +21070,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "الحلقات: %d"
+    videos_menu: "الحلقات: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>

@@ -24238,15 +24238,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Videos"
+    videos_menu: "Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "影片"
+    videos_menu: "影片"
   </dest>
   <voice>
     *: none
-    ipod6g: "影片"
+    videos_menu: "影片"
   </voice>
 </phrase>
 <phrase>
@@ -24255,15 +24255,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Movies"
+    videos_menu: "Movies"
   </source>
   <dest>
     *: none
-    ipod6g: "電影"
+    videos_menu: "電影"
   </dest>
   <voice>
     *: none
-    ipod6g: "電影"
+    videos_menu: "電影"
   </voice>
 </phrase>
 <phrase>
@@ -24272,15 +24272,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "TV Shows"
+    videos_menu: "TV Shows"
   </source>
   <dest>
     *: none
-    ipod6g: "電視節目"
+    videos_menu: "電視節目"
   </dest>
   <voice>
     *: none
-    ipod6g: "電視節目"
+    videos_menu: "電視節目"
   </voice>
 </phrase>
 <phrase>
@@ -24289,15 +24289,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Music Videos"
+    videos_menu: "Music Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "音樂錄影帶"
+    videos_menu: "音樂錄影帶"
   </dest>
   <voice>
     *: none
-    ipod6g: "音樂錄影帶"
+    videos_menu: "音樂錄影帶"
   </voice>
 </phrase>
 <phrase>
@@ -24306,15 +24306,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Video Podcasts"
+    videos_menu: "Video Podcasts"
   </source>
   <dest>
     *: none
-    ipod6g: "影片 Podcast"
+    videos_menu: "影片 Podcast"
   </dest>
   <voice>
     *: none
-    ipod6g: "影片 Podcast"
+    videos_menu: "影片 Podcast"
   </voice>
 </phrase>
 <phrase>
@@ -24323,15 +24323,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Season %d"
+    videos_menu: "Season %d"
   </source>
   <dest>
     *: none
-    ipod6g: "第 %d 季"
+    videos_menu: "第 %d 季"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24340,15 +24340,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "No Videos"
+    videos_menu: "No Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "沒有影片"
+    videos_menu: "沒有影片"
   </dest>
   <voice>
     *: none
-    ipod6g: "沒有影片"
+    videos_menu: "沒有影片"
   </voice>
 </phrase>
 <phrase>
@@ -24357,15 +24357,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "This video can't be played"
+    videos_menu: "This video can't be played"
   </source>
   <dest>
     *: none
-    ipod6g: "無法播放此影片"
+    videos_menu: "無法播放此影片"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24374,15 +24374,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Video"
+    videos_menu: "%d Video"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 部影片"
+    videos_menu: "%d 部影片"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24391,15 +24391,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 部影片"
+    videos_menu: "%d 部影片"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24408,15 +24408,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 部影片"
+    videos_menu: "%d 部影片"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24425,15 +24425,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episode"
+    videos_menu: "%d episode"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 集"
+    videos_menu: "%d 集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24442,15 +24442,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 集"
+    videos_menu: "%d 集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -24459,15 +24459,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "%d 集"
+    videos_menu: "%d 集"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>

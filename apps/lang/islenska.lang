@@ -20366,15 +20366,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Videos"
+    videos_menu: "Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Myndbönd"
+    videos_menu: "Myndbönd"
   </dest>
   <voice>
     *: none
-    ipod6g: "Myndbönd"
+    videos_menu: "Myndbönd"
   </voice>
 </phrase>
 <phrase>
@@ -20383,15 +20383,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Movies"
+    videos_menu: "Movies"
   </source>
   <dest>
     *: none
-    ipod6g: "Kvikmyndir"
+    videos_menu: "Kvikmyndir"
   </dest>
   <voice>
     *: none
-    ipod6g: "Kvikmyndir"
+    videos_menu: "Kvikmyndir"
   </voice>
 </phrase>
 <phrase>
@@ -20400,15 +20400,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "TV Shows"
+    videos_menu: "TV Shows"
   </source>
   <dest>
     *: none
-    ipod6g: "Sjónvarpsþættir"
+    videos_menu: "Sjónvarpsþættir"
   </dest>
   <voice>
     *: none
-    ipod6g: "Sjónvarpsþættir"
+    videos_menu: "Sjónvarpsþættir"
   </voice>
 </phrase>
 <phrase>
@@ -20417,15 +20417,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Music Videos"
+    videos_menu: "Music Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Tónlistarmyndbönd"
+    videos_menu: "Tónlistarmyndbönd"
   </dest>
   <voice>
     *: none
-    ipod6g: "Tónlistarmyndbönd"
+    videos_menu: "Tónlistarmyndbönd"
   </voice>
 </phrase>
 <phrase>
@@ -20434,15 +20434,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Video Podcasts"
+    videos_menu: "Video Podcasts"
   </source>
   <dest>
     *: none
-    ipod6g: "Myndbandshlaðvörp"
+    videos_menu: "Myndbandshlaðvörp"
   </dest>
   <voice>
     *: none
-    ipod6g: "Myndbandshlaðvörp"
+    videos_menu: "Myndbandshlaðvörp"
   </voice>
 </phrase>
 <phrase>
@@ -20451,15 +20451,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "Season %d"
+    videos_menu: "Season %d"
   </source>
   <dest>
     *: none
-    ipod6g: "Þáttaröð %d"
+    videos_menu: "Þáttaröð %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20468,15 +20468,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "No Videos"
+    videos_menu: "No Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Engin myndbönd"
+    videos_menu: "Engin myndbönd"
   </dest>
   <voice>
     *: none
-    ipod6g: "Engin myndbönd"
+    videos_menu: "Engin myndbönd"
   </voice>
 </phrase>
 <phrase>
@@ -20485,15 +20485,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "This video can't be played"
+    videos_menu: "This video can't be played"
   </source>
   <dest>
     *: none
-    ipod6g: "Ekki er hægt að spila þetta myndband"
+    videos_menu: "Ekki er hægt að spila þetta myndband"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20502,15 +20502,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Video"
+    videos_menu: "%d Video"
   </source>
   <dest>
     *: none
-    ipod6g: "Myndbönd: %d"
+    videos_menu: "Myndbönd: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20519,15 +20519,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Myndbönd: %d"
+    videos_menu: "Myndbönd: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20536,15 +20536,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d Videos"
+    videos_menu: "%d Videos"
   </source>
   <dest>
     *: none
-    ipod6g: "Myndbönd: %d"
+    videos_menu: "Myndbönd: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20553,15 +20553,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episode"
+    videos_menu: "%d episode"
   </source>
   <dest>
     *: none
-    ipod6g: "þættir: %d"
+    videos_menu: "þættir: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20570,15 +20570,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "þættir: %d"
+    videos_menu: "þættir: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
@@ -20587,15 +20587,15 @@
   user: core
   <source>
     *: none
-    ipod6g: "%d episodes"
+    videos_menu: "%d episodes"
   </source>
   <dest>
     *: none
-    ipod6g: "þættir: %d"
+    videos_menu: "þættir: %d"
   </dest>
   <voice>
     *: none
-    ipod6g: ""
+    videos_menu: ""
   </voice>
 </phrase>
 <phrase>
