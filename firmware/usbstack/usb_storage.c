@@ -2963,56 +2963,89 @@ static const char *ipod_xml_list(const char *key, const char **from)
     return close;
 }
 
-/* The full-screen photo format 1013 in the AlbumArt list of the
-   description, as ImageSpecifications has it, byte for byte, at the list's
-   end, as the built-in one has it (ipod_sysinfo_photo.h): for a file read
-   from the disk, in memory only, the file left as it is. A list that has
-   it already, one of another shape, or no room, and it is as it was. */
-static void ipod_xml_add_cover_format(void)
+/* The entry of the full-screen photo format 1013 in the list [from, to), from
+   its key to past its dict, with none inside it; NULL without one of that
+   shape */
+static const char *ipod_xml_entry(const char *from, const char *to,
+                                  const char **past)
 {
     static const char key[] = "<key>1013</key>";
-    const char *from, *at, *to, *p;
-    at = ipod_xml_list("<key>AlbumArt</key>", &from);
-    if(!at)
-        return;
-    p = strstr(from, key);
-    if(p && p < at)
-        return;
-    p = strstr(from, "<integer>1013</integer>");
-    if(p && p < at)
-        return;
-    to = ipod_xml_list("<key>ImageSpecifications</key>", &from);
-    if(!to)
-        return;
     const char *entry = strstr(from, key);
     if(!entry || entry > to)
-        return;
-    p = entry + sizeof(key) - 1;
+        return NULL;
+    const char *p = entry + sizeof(key) - 1;
     while(*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
         p++;
     if(strncmp(p, "<dict>", 6))
-        return;
+        return NULL;
     const char *close = strstr(p + 6, "</dict>");
     const char *inner = strstr(p + 6, "<dict");
     if(!close || close > to || (inner && inner < close))
-        return;
-    /* with the space after it, up to the next entry or the list's end */
-    close += 7;
-    while(close < to && (*close == ' ' || *close == '\t' || *close == '\r'
-                         || *close == '\n'))
-        close++;
-    const int len = close - entry;
-    const int at_off = at - ipod_xml;
-    int entry_off = entry - ipod_xml;
-    if(ipod_xml_size + len > (int)sizeof(ipod_xml) - 1
-       || (entry_off < at_off && entry_off + len > at_off))
-        return;
-    memmove(ipod_xml + at_off + len, ipod_xml + at_off,
-            ipod_xml_size - at_off + 1);
-    if(entry_off >= at_off)
-        entry_off += len;
-    memcpy(ipod_xml + at_off, ipod_xml + entry_off, len);
-    ipod_xml_size += len;
+        return NULL;
+    *past = close + 7;
+    return entry;
+}
+
+/* The cover's ground, for the format 1013 in AlbumArt: white, as that of
+   Apple's own two there */
+static const char ipod_xml_ground[] =
+    "<key>BackColor</key>\n<string>FFFFFFFF</string>\n";
+
+/* Lists the format 1013 in the AlbumArt list of a description read from the
+   disk, at the list's end, as the built-in one has it (ipod_sysinfo_photo.h):
+   ImageSpecifications' entry, its Rotation kept, and BackColor. One that
+   lists it without BackColor, as given by an older RockWheel and saved from
+   USB by a program, gets that alone. In memory only, the file left as it is.
+   A list of another shape, no format to copy, or no room for it, and it is
+   as it was. False if it lists it in another way, or has no room for
+   BackColor: not to be given. */
+static bool ipod_xml_add_cover_format(void)
+{
+    const int ground = sizeof(ipod_xml_ground) - 1;
+    const char *from, *to, *past;
+    const char *at = ipod_xml_list("<key>AlbumArt</key>", &from);
+    if(!at)
+        return true;
+    const char *entry = ipod_xml_entry(from, at, &past);
+    if(!entry) {
+        /* listed in a way not known */
+        const char *key = strstr(from, "<key>1013</key>");
+        const char *id = strstr(from, "<integer>1013</integer>");
+        if((key && key < at) || (id && id < at))
+            return false;
+        to = ipod_xml_list("<key>ImageSpecifications</key>", &from);
+        entry = to ? ipod_xml_entry(from, to, &past) : NULL;
+        if(!entry)
+            return true;
+        /* with the space after it, up to the next entry or the list's end */
+        while(past < to && (*past == ' ' || *past == '\t' || *past == '\r'
+                            || *past == '\n'))
+            past++;
+        const int len = past - entry;
+        const int at_off = at - ipod_xml;
+        int entry_off = entry - ipod_xml;
+        if(ipod_xml_size + len + ground > (int)sizeof(ipod_xml) - 1
+           || (entry_off < at_off && entry_off + len > at_off))
+            return true;
+        memmove(ipod_xml + at_off + len, ipod_xml + at_off,
+                ipod_xml_size - at_off + 1);
+        if(entry_off >= at_off)
+            entry_off += len;
+        memcpy(ipod_xml + at_off, ipod_xml + entry_off, len);
+        ipod_xml_size += len;
+        entry = ipod_xml_entry(ipod_xml + at_off, ipod_xml + at_off + len,
+                               &past);
+    }
+    const char *has = strstr(entry, "<key>BackColor</key>");
+    if(has && has < past)
+        return true;
+    if(ipod_xml_size + ground > (int)sizeof(ipod_xml) - 1)
+        return false;
+    char *end = ipod_xml + (past - ipod_xml) - 7;
+    memmove(end + ground, end, ipod_xml_size - (end - ipod_xml) + 1);
+    memcpy(end, ipod_xml_ground, ground);
+    ipod_xml_size += ground;
+    return true;
 }
 #endif
 #endif /* IPOD_VIDEO || IPOD_COLOR || IPOD_6G */
@@ -3064,12 +3097,12 @@ bool usb_storage_load_ipod_xml(void)
         ipod_xml[ipod_xml_size] = '\0';
         /* another iPod's file, one cut short or one too long: this one's own
            description instead, the file left as it is */
-        if((!ipod_xml_is_ours() || !ipod_xml_is_whole())
-           && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
-            return false;
-#endif
+        if((!ipod_xml_is_ours() || !ipod_xml_is_whole()
 #ifdef IPOD_COLOR
-        ipod_xml_add_cover_format();
+            || !ipod_xml_add_cover_format()
+#endif
+           ) && !make_ipod_xml(IPOD_SYSCFG, IPOD_XML_RAM))
+            return false;
 #endif
 #ifdef IPOD_6G
         ipod_xml_drop_oema();

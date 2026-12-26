@@ -78,7 +78,8 @@
 #   make -C tests check-description
 #                                the Video's description: the rule for its
 #                                file, the file's change at boot, each
-#                                operation failing or cut, and what USB gives
+#                                operation failing or cut, and what USB
+#                                gives; and what it gives on the iPod photo
 #   make -C tests check-settings config.cfg's and .resume.cfg's saves and the
 #                                boot's recovery of them, each operation
 #                                failing or cut, an earlier firmware's .new
@@ -154,6 +155,12 @@ CFLAGS := -std=gnu11 -g -O1 $(SANITIZE) $(SIM_INC) $(SIM_DEF) \
 	-Wno-pointer-sign -Wno-unknown-warning-option
 LDFLAGS := $(SANITIZE)
 
+# the same as the iPod photo, for what is its own: built under $(PHOTO_OBJ)
+PHOTO_OBJ := $(BUILD)/obj-photo
+PHOTO_CFLAGS := $(patsubst -DIPOD_VIDEO,-DIPOD_COLOR,$(patsubst \
+	-DTARGET_ID=15,-DTARGET_ID=13,$(patsubst -DMEMORYSIZE=64,-DMEMORYSIZE=32,\
+	$(subst ipodvideo,ipodcolor,$(filter-out %/ipod/video,$(CFLAGS))))))
+
 # the firmware's sources the tests link, as they are
 FIRMWARE_SRC := firmware/common/unicode.c firmware/common/pathfuncs.c \
 	firmware/common/crc32.c firmware/common/strmemccpy.c \
@@ -206,6 +213,11 @@ $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
 	@echo CC $(subst $(ROOT)/,,$<)
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
+
+$(PHOTO_OBJ)/%.o: $(ROOT)/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<) as the photo
+	@$(HOST_CC) $(PHOTO_CFLAGS) -MMD -c $< -o $@
 
 $(OBJ)/lib/%.o: $(TESTS)/lib/%.c
 	@mkdir -p $(dir $@)
@@ -260,6 +272,15 @@ check-keys: $(BUILD)/test_keys
 $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
 		$(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) $(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+# and the iPod photo's own frames of the covers
+PHOTO_LIB_OBJ := $(addprefix $(PHOTO_OBJ)/,$(FIRMWARE_SRC:.c=.o) \
+	tests/lib/check.o tests/lib/stubs.o tests/lib/simfs.o apps/file_write.o)
+$(BUILD)/test_itunesdb_photo: $(PHOTO_OBJ)/tests/itunesdb/test_itunesdb.o \
+		$(PHOTO_OBJ)/apps/covers_table.o $(PHOTO_OBJ)/apps/cover_noise.o \
+		$(PHOTO_OBJ)/apps/video_places.o $(PHOTO_LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
@@ -373,10 +394,13 @@ check-orders: $(BUILD)/test_orders
 
 # made again for each run: an import leaves its files in the case's folder
 ITUNESDB_CASES := $(BUILD)/itunesdb-cases
-check-itunesdb: $(BUILD)/test_itunesdb
-	@rm -rf $(ITUNESDB_CASES)
+check-itunesdb: $(BUILD)/test_itunesdb $(BUILD)/test_itunesdb_photo
+	@rm -rf $(ITUNESDB_CASES) $(ITUNESDB_CASES)-photo
 	@$(PYTHON) -I -B $(TESTS)/itunesdb/make_itunesdb.py $(ITUNESDB_CASES)
 	@$(BUILD)/test_itunesdb $(ITUNESDB_CASES)
+	@$(PYTHON) -I -B $(TESTS)/itunesdb/make_itunesdb.py --photo \
+		$(ITUNESDB_CASES)-photo
+	@$(BUILD)/test_itunesdb_photo $(ITUNESDB_CASES)-photo
 
 # made again for each run, as the itunesdb cases are
 REBUILD_CASES := $(BUILD)/rebuild-cases
@@ -948,12 +972,34 @@ $(BUILD)/test_description: $(OBJ)/description/test_description.o \
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
+# and the iPod photo's, given from the same part, with its SysCfg's place
+$(BUILD)/description/photo_src.c: $(ROOT)/firmware/usbstack/usb_storage.c \
+		$(ROOT)/utils/ipodvpd/extract_identity.py
+	@mkdir -p $(dir $@)
+	@$(PYTHON) -I -B $(ROOT)/utils/ipodvpd/extract_identity.py $< $@.tmp
+	@sed 's/((const unsigned char \*)0x20002000)/test_syscfg/' $@.tmp > $@
+	@rm $@.tmp
+
+$(PHOTO_OBJ)/description/test_photo.o: $(TESTS)/description/test_photo.c \
+		$(BUILD)/description/photo_src.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<) as the photo
+	@$(HOST_CC) $(PHOTO_CFLAGS) -Wall -I$(ROOT)/firmware/usbstack \
+		-DIDENTITY_SRC=\"$(BUILD)/description/photo_src.c\" \
+		-MMD -c $< -o $@
+
+$(BUILD)/test_photo_description: $(PHOTO_OBJ)/description/test_photo.o \
+		$(PHOTO_LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
 DESCRIPTION_RUN := $(BUILD)/description/run
 .PHONY: check-description
 check: check-description
-check-description: $(BUILD)/test_description
-	@rm -rf $(DESCRIPTION_RUN)
+check-description: $(BUILD)/test_description $(BUILD)/test_photo_description
+	@rm -rf $(DESCRIPTION_RUN) $(DESCRIPTION_RUN)-photo
 	@$(BUILD)/test_description $(DESCRIPTION_RUN)
+	@$(BUILD)/test_photo_description $(DESCRIPTION_RUN)-photo
 
 # config.cfg's and .resume.cfg's saves and the boot's recovery, as
 # settings/make_src.py takes them out of apps/settings.c, with file_write.c
@@ -1387,6 +1433,6 @@ check-usbfallback: $(BUILD)/test_usb_fallback
 clean:
 	rm -rf $(BUILD)
 
--include $(shell find $(OBJ) -name '*.d' 2>/dev/null)
+-include $(shell find $(OBJ) $(PHOTO_OBJ) -name '*.d' 2>/dev/null)
 
 $(OBJ)/apps/album_years.o: CFLAGS += -I$(TESTS)/lines

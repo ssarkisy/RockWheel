@@ -65,7 +65,8 @@ parent's header, with its own header within it, or it isn't read and its walk
 ends there (mh_walk.h); a string is read within its record
 (mhod_string_size()); the tracks are all read when they end where their
 section does. The file "count" says how many cases there are. Run with
-python3 -I -B; writes only under the folder it's given.
+python3 -I -B; writes only under the folder it's given. With --photo before
+it, the cases of the iPod photo's own frames, for the test built as one.
 """
 
 import os
@@ -534,6 +535,34 @@ def large_cover_case():
     assert expect[3].endswith('\t0 30 320 180'), expect[3]
     return (itunesdb(tracks=TRACKS + tracks), images, frames,
             ['tracks 12', 'complete 1', 'covers 11'] + expect)
+
+
+def photo_cover_case():
+    """The same of the iPod photo's 1013 frame, 220x176 stored a quarter
+    turned: only a square cover is taken from it. What Finder writes for one
+    padded above and below, beside it as stored, isn't known: both ways the
+    fields can have it are here."""
+    formats = {1016: (140, 140), 1017: (56, 56)}
+    frames = VideoFrames({})
+    tracks, images, expect = [], [], []
+    for n, (shape, stored, fields) in enumerate((
+            ((1, 1), (176, 176), {}), ((2, 3), (176, 118), {}),
+            ((16, 9), (124, 220), {}),
+            ((16, 9), (124, 220), dict(width=220, height=150, vpad=26,
+                                       hpad=0)),
+            ((2, 1), (110, 220), {}), ((5, 4), (176, 220), {}))):
+        path = ':iPod_Control:Music:F06:C%03d.mp3' % n
+        tracks.append((400 + n, 'Shape %d' % n, 'Test Band', 'Album %d' % n,
+                       path, dict(art_id=500 + n)))
+        large = frames.add(1013, (176, 220), room=stored, **fields)
+        images.append(mhii(500 + n, 0x1000 + 400 + n, [
+            large[0]] + [frames.add(fmt, sides, shape, sides)[0]
+                         for fmt, sides in formats.items()]))
+        expect.append('large %s\t%s' % (
+            path.replace(':', '/'),
+            '0 22 176 176' if shape == (1, 1) else '0 0 0 0'))
+    return (itunesdb(tracks=tracks), images, frames,
+            ['tracks 6', 'complete 1', 'covers 6'] + expect)
 
 
 # What the last import left: the tracks it had (itunesdb.dat) and the
@@ -1180,7 +1209,22 @@ def pins(db, art):
            ['tracks 4', 'paths 4', 'covers 2'])
 
 
+def photo_main(root):
+    """The cases read as the iPod photo's"""
+    os.makedirs(root)
+    db, images, frames, expect = photo_cover_case()
+    Case(root, 'large-covers').write(db, artworkdb(images), expect,
+                                     ithmb=False,
+                                     files=frames.in_folder('Artwork'))
+    with open(os.path.join(root, 'count'), 'w') as f:
+        f.write('1\n')
+    print('1 case in %s' % root)
+
+
 def main():
+    if sys.argv[1] == '--photo':
+        photo_main(sys.argv[2])
+        return
     root = sys.argv[1]
     os.makedirs(root)
     made = 0

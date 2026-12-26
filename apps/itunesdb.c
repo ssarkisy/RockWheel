@@ -6613,7 +6613,8 @@ static bool read_image(off_t pos, off_t end, struct art_image *image,
             rows++;
         /* The photo's 1013 frame, as its fields have it: width 176, height 198,
            vpad 22, the picture 176x176 at row 22; taken square only, as it is
-           turned upright in place. */
+           turned upright in place. So the padding above and below a wide
+           cover, which is beside it here, is never seen. */
         const bool turned = large_format_turned(frames[i].format);
         if (frames[i].size > FRAME_MAX * 2 || turned)
         {

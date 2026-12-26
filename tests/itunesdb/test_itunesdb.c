@@ -821,6 +821,15 @@ static bool cover_reads(const struct video_frame *f)
     return p;
 }
 
+/* The iPod's frames: the index's, square, and a row of the larger one's */
+#ifdef IPOD_COLOR
+#define INDEX_SIDE  140
+#define LARGE_PITCH 176
+#else
+#define INDEX_SIDE  200
+#define LARGE_PITCH 320
+#endif
+
 #ifdef ITUNESDB_ART_SHAPE
 /* What the slideshow and the pane make of that cover, whose picture as loaded
    is at pixels: shrunk in place as into another room; and the index's frame,
@@ -887,7 +896,9 @@ static void check_middle(void)
 
 /* The larger frame of a song's cover, against "large"'s: its picture, whole
    and alone, and its band by band as a car takes it; and the index's own
-   frame, there whatever its shape. */
+   frame, there whatever its shape. The photo's comes turned upright, a
+   quarter clockwise: its rows as stored are columns, the first at the
+   right. */
 static void check_large(int n)
 {
     static fb_data pixels[LARGE_PIXELS], band[LARGE_PIXELS];
@@ -895,8 +906,8 @@ static void check_large(int n)
     struct itunesdb_large_art large;
     struct itunesdb_art art;
     CHECK(itunesdb_find_art(l->path, &art));
-    CHECK_EQ(art.width, 200);
-    CHECK_EQ(art.height, 200);
+    CHECK_EQ(art.width, INDEX_SIDE);
+    CHECK_EQ(art.height, INDEX_SIDE);
     const bool found = itunesdb_find_large_art(l->path, &large);
     CHECK_EQ(found, l->w > 0);
     if (!found || !l->w)
@@ -905,13 +916,16 @@ static void check_large(int n)
     CHECK_EQ(large.y, l->y);
     CHECK_EQ(large.width, l->w);
     CHECK_EQ(large.height, l->h);
-    CHECK_EQ(large.pitch, 320);
+    CHECK_EQ(large.pitch, LARGE_PITCH);
     if (large.width != l->w || large.height != l->h)
         return;
     const int bytes = l->w * l->h * sizeof(fb_data);
     CHECK_EQ(itunesdb_load_large_art(&large, pixels), bytes);
     for (int i = 0; i < l->w * l->h; i++)
-        CHECK_EQ(pixels[i], 0x3000 + ((l->y + i / l->w) >> 3));
+    {
+        const int row = large.turned ? l->h - 1 - i % l->w : i / l->w;
+        CHECK_EQ(pixels[i], 0x3000 + ((l->y + row) >> 3));
+    }
     for (int y = 0; y < l->h; y += 16)
         CHECK(itunesdb_load_large_art_rows(&large, y, MIN(16, l->h - y),
                                            band + y * l->w) > 0);

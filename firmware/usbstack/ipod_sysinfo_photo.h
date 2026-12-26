@@ -6,10 +6,15 @@
    turned, little-endian), which apps/plugins/photos.c reads, where 1.2.1
    and the disk mode have 1020 (big-endian). @SERIAL@, @GUID@ and
    @UPDATER@ are the iPod's own.
-   1013 is in the AlbumArt list as well, as ImageSpecifications has it: Finder
-   then writes each song's cover 176x176 in such a frame, turned, with bars
-   beside it, which the main menu's pane shows as it is, sharp, with nothing
-   decoded on the iPod (apps/itunesdb.c, read_image()). */
+   1013 is in the AlbumArt list as well, as ImageSpecifications has it but for
+   BackColor, white, as Apple's own two there: Finder then writes each song's
+   cover 176x176 in such a frame, turned, with bars beside it, which the main
+   menu's pane shows as it is, sharp, with nothing decoded on the iPod
+   (apps/itunesdb.c, read_image()). The iPod Video's added format needs
+   BackColor for a cover padded above and below (ipod_description.c); it is
+   here on that iPod's evidence alone. Rotation stays: a square cover's
+   upright frame would have the same fields as its turned one, and the import
+   couldn't tell them. */
 static const char ipod_xml_template[] =
 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 "<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -281,6 +286,8 @@ static const char ipod_xml_template[] =
 "<true/>\n"
 "<key>Rotation</key>\n"
 "<integer>270</integer>\n"
+"<key>BackColor</key>\n"
+"<string>FFFFFFFF</string>\n"
 "</dict>\n"
 "</array>\n"
 "<key>PodcastsSupported</key>\n"
