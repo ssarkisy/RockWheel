@@ -683,7 +683,13 @@ void radio_screen(void)
                 break;
 
             default:
-                default_event_handler(button);
+                if (default_event_handler(button) == SYS_USB_CONNECTED)
+                {
+                    /* a USB screen has been over this one, as Charge Only's:
+                       out, a radio it left on playing on */
+                    keep_playing = radio_status != FMRADIO_OFF;
+                    done = true;
+                }
                 break;
         } /*switch(button)*/
 
