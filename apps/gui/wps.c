@@ -162,7 +162,7 @@ void wps_do_action(enum wps_do_action_type action, bool updatewps)
             long newpos = elapsed - (global_settings.pause_rewind * 1000);
 
             audio_pre_ff_rewind();
-            audio_ff_rewind(newpos > 0 ? newpos : 0);
+            audio_decode_again(newpos > 0 ? newpos : 0);
         }
         if (action == WPS_PLAYPAUSE)
         {

@@ -2001,9 +2001,13 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
     *: "Uniajastin"
+    ipod4g: "Uniajastin"
+    ipodcolor: "Uniajastin"
   </dest>
   <voice>
     *: "Uniajastin"
@@ -25570,6 +25574,22 @@
   </source>
   <dest>
     *: "Tietokone toistaa äänensä iPodin kautta; iPod latautuu, mutta ei synkronoidu."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "Luvun loppu"
+    ipod4g: "Luvun loppu"
   </dest>
   <voice>
     *: ""

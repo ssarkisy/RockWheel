@@ -2028,7 +2028,7 @@ void dsp_change_heard_now(void (*change)(void))
     if (change)
         change();
     if (playing)
-        audio_ff_rewind(id3->elapsed);
+        audio_decode_again(id3->elapsed);
 }
 
 void effects_follow_cover_flow(bool open)
@@ -2053,7 +2053,7 @@ static bool output_is_car(void)
    the audio thread's. Paused, it is done by the time the music resumes. Not
    while a skip is pending: the track the skip previews is not the one heard
    (audio_current_track()), and the skip empties the buffer anyway. Nor while
-   a seek waits: audio_ff_rewind() would replace it, and its target need not
+   a seek waits: audio_decode_again() would replace it, and its target need not
    be in elapsed yet, most posters leaving that to the seek. A waiting seek
    posted with audio_pre_ff_rewind(), a chapter jump's or one made here at a
    switch just before, empties the buffer and decodes again with the effects
@@ -2072,7 +2072,7 @@ static void car_effects_heard_now(void)
         || audio_seeks_posted() != audio_seeks_taken())
         return;
     audio_pre_ff_rewind();
-    audio_ff_rewind(id3->elapsed);
+    audio_decode_again(id3->elapsed);
 }
 
 /* returns true if the effects changed */

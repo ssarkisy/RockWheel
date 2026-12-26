@@ -3871,9 +3871,13 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
     *: "잠자기 타이머"
+    ipod4g: "잠자기 타이머"
+    ipodcolor: "잠자기 타이머"
   </dest>
   <voice>
     *: "잠자기 타이머"
@@ -29254,6 +29258,22 @@
   </source>
   <dest>
     *: "컴퓨터의 소리를 iPod으로 재생합니다. 충전은 되지만 동기화되지 않습니다."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "챕터 끝"
+    ipod4g: "챕터 끝"
   </dest>
   <voice>
     *: ""

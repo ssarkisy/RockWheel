@@ -770,17 +770,20 @@ static int sleeptimer_duration_cb(int action,
     return action;
 }
 
-/* Sleep Timer as on a stock iPod: a list of durations, or Off */
+/* Sleep Timer as on a stock iPod: a list of durations, or Off; and last, for a
+   podcast or an audiobook, End of Chapter (audio_set_end_of_chapter()) */
 static const int sleep_timer_minutes[] = { 0, 15, 30, 60, 90, 120 };
-#define SLEEP_TIMER_CHOICES ((int)ARRAYLEN(sleep_timer_minutes))
+#define SLEEP_TIMER_DURATIONS ((int)ARRAYLEN(sleep_timer_minutes))
+#define SLEEP_TIMER_CHAPTER SLEEP_TIMER_DURATIONS
 
-static int sleep_timer_choice = 0; /* the one running, if any */
+static int sleep_timer_choice = 0; /* the duration running, if any */
 
 static int sleep_timer_list(void)
 {
-    static char labels[SLEEP_TIMER_CHOICES][32];
-    struct opt_items items[SLEEP_TIMER_CHOICES];
-    for (int i = 0; i < SLEEP_TIMER_CHOICES; i++)
+    static char labels[SLEEP_TIMER_DURATIONS][32];
+    struct opt_items items[SLEEP_TIMER_DURATIONS + 1];
+    int count = SLEEP_TIMER_DURATIONS;
+    for (int i = 0; i < SLEEP_TIMER_DURATIONS; i++)
     {
         if (sleep_timer_minutes[i] == 0)
         {
@@ -796,28 +799,42 @@ static int sleep_timer_list(void)
         }
     }
 
+    if (audio_end_of_chapter()
+        || ((audio_status() & AUDIO_STATUS_PLAY)
+            && audio_track_kind(audio_current_track())))
+    {
+        items[count].string = ID2P(LANG_SLEEP_TIMER_CHAPTER);
+        items[count++].voice_id = LANG_SLEEP_TIMER_CHAPTER;
+    }
+
     if (!get_sleep_timer())
         sleep_timer_choice = 0;
-    int choice = sleep_timer_choice;
-    set_option(str(LANG_SLEEP_TIMER), &choice, RB_INT,
-               items, SLEEP_TIMER_CHOICES, NULL);
+    const int running = audio_end_of_chapter() ? SLEEP_TIMER_CHAPTER
+                                               : sleep_timer_choice;
+    int choice = running;
+    set_option(str(LANG_SLEEP_TIMER), &choice, RB_INT, items, count, NULL);
     /* a new choice starts the timer afresh, leaving the list doesn't */
-    if (choice != sleep_timer_choice)
+    if (choice != running)
     {
-        sleep_timer_choice = choice;
-        set_sleeptimer_duration(sleep_timer_minutes[choice]);
+        const bool chapter = choice == SLEEP_TIMER_CHAPTER;
+        sleep_timer_choice = chapter ? 0 : choice;
+        set_sleeptimer_duration(sleep_timer_minutes[sleep_timer_choice]);
+        audio_set_end_of_chapter(chapter);
     }
     return 0;
 }
 
-/* "Sleep Timer" and the time left while it runs */
+/* "Sleep Timer" and the time left while it runs, or End of Chapter */
 static char* sleep_timer_getname(int selected_item, void * data,
                                  char *buffer, size_t buffer_len)
 {
     (void)selected_item;
     (void)data;
     int minutes = (get_sleep_timer() + 59) / 60;
-    if (!minutes)
+    if (audio_end_of_chapter())
+        snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SLEEP_TIMER),
+                 str(LANG_SLEEP_TIMER_CHAPTER));
+    else if (!minutes)
         snprintf(buffer, buffer_len, "%s\t%s", str(LANG_SLEEP_TIMER), str(LANG_OFF));
     else
         snprintf(buffer, buffer_len, "%s\t%d:%02d", str(LANG_SLEEP_TIMER),

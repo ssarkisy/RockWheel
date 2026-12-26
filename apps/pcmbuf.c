@@ -239,7 +239,6 @@ static int codec_thread_priority = PRIORITY_PLAYBACK;
 extern void audio_pcmbuf_position_callback(unsigned long elapsed,
                                            off_t offset, unsigned int key);
 extern void audio_pcmbuf_track_change(bool pcmbuf);
-extern bool audio_pcmbuf_may_play(void);
 extern bool audio_pcmbuf_skip_pending(void);
 extern void audio_pcmbuf_sync_position(void);
 
@@ -850,6 +849,19 @@ bool pcmbuf_drop_next_track(void)
     return ahead;
 }
 
+bool pcmbuf_crossfade_ahead(void)
+{
+#ifdef HAVE_CROSSFADE
+    pcm_play_lock();
+    const bool ahead = crossfade_status != CROSSFADE_INACTIVE
+                       || (chunk_trans_crossfade && index_committed(chunk_transidx));
+    pcm_play_unlock();
+    return ahead;
+#else
+    return false;
+#endif
+}
+
 void pcmbuf_start_track_change(enum pcm_track_change_type type)
 {
     /* Commit all outstanding data before starting next track - tracks don't
@@ -1021,6 +1033,12 @@ static void pcmbuf_pcm_callback(const void **start, size_t *size)
             /* Positioning chunk - notify playback */
             audio_pcmbuf_position_callback(desc->elapsed, desc->offset,
                                            desc->pos_key);
+            if (audio_pcmbuf_chapter_over(desc->elapsed, desc->pos_key))
+            {
+                /* the chunk stays, the first to play as it goes on */
+                current_desc = NULL;
+                *size = 0;
+            }
         }
     }
 }

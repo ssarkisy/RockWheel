@@ -15,6 +15,7 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include "config.h"
@@ -238,17 +239,37 @@ static struct chapters *chapters_of(const struct mp3entry *id3)
 }
 
 static unsigned int jump_seek;  /* the jump's seek: audio_seeks_posted() after it */
+static unsigned long place;     /* the playing track's: ms */
 
-/* The chapter jumped to is where the track is: no seek was asked for since
-   the jump's own, and that one is not taken up yet (the position is the old
-   one still) or landed at or before the chapter's start, where it stays
-   while paused */
-static bool jump_holds(const struct chapters *c, const struct mp3entry *id3)
+void chapters_go(unsigned long time)
 {
+    place = time;
+}
+
+void chapters_stay(unsigned long time)
+{
+    place = MAX(place, time);
+}
+
+/* Where the playing track is. A seek not taken up yet: the start of the chapter
+   jumped to if it is a jump's, or else the position, which most of the others
+   set to their target */
+static unsigned long place_now(const struct chapters *c,
+                               const struct mp3entry *id3)
+{
+    if (audio_seeks_posted() == audio_seeks_taken())
+        return MAX(place, id3->elapsed);
     return c->jumped >= 0 && c->jumped < c->count
-        && audio_seeks_posted() == jump_seek
-        && ((int)(audio_seeks_taken() - jump_seek) < 0
-            || id3->elapsed <= c->ch[c->jumped].start);
+           && audio_seeks_posted() == jump_seek
+           ? c->ch[c->jumped].start : id3->elapsed;
+}
+
+static int chapter_at(const struct chapters *c, unsigned long ms)
+{
+    int at = -1;
+    while (at + 1 < c->count && c->ch[at + 1].start <= ms)
+        at++;
+    return at;
 }
 
 int chapters_count(const struct mp3entry *id3)
@@ -260,23 +281,26 @@ int chapters_count(const struct mp3entry *id3)
 int chapters_at(const struct mp3entry *id3, unsigned long elapsed)
 {
     const struct chapters *c = chapters_of(id3);
-    int at = -1;
-    if (c)
-    {
-        /* for the position itself, not for another time asked about, as
-           under the scrubber's knob */
-        if (elapsed == id3->elapsed && jump_holds(c, id3))
-            return c->jumped;
-        while (at + 1 < c->count && c->ch[at + 1].start <= elapsed)
-            at++;
-    }
-    return at;
+    if (!c)
+        return -1;
+    /* for the position itself, not for another time asked about, as under the
+       scrubber's knob */
+    return chapter_at(c, elapsed == id3->elapsed ? place_now(c, id3) : elapsed);
 }
 
 unsigned long chapters_start(const struct mp3entry *id3, int chapter)
 {
     const struct chapters *c = chapters_of(id3);
     return c && chapter >= 0 && chapter < c->count ? c->ch[chapter].start : 0;
+}
+
+unsigned long chapters_end(const struct mp3entry *id3, unsigned long elapsed)
+{
+    const struct chapters *c = chapters_of(id3);
+    if (!c)
+        return ULONG_MAX;
+    const int next = chapter_at(c, MAX(place, elapsed)) + 1;
+    return next < c->count ? c->ch[next].start : ULONG_MAX;
 }
 
 const char *chapters_name(const struct mp3entry *id3, int chapter,
@@ -299,8 +323,6 @@ bool chapters_changed(struct mp3entry *id3)
     struct chapters *c = chapters_of(id3);
     if (!c)
         return false;
-    if (!jump_holds(c, id3))
-        c->jumped = -1;
     const int now = chapters_at(id3, id3->elapsed);
     if (now == c->current)
         return false;
@@ -329,9 +351,7 @@ unsigned long chapters_heard(const struct mp3entry *id3, bool again)
 static void jump_to(struct chapters *c, const struct mp3entry *id3, int chapter)
 {
     const uint32_t start = c->ch[chapter].start;
-    /* from the chapter a jump just went to, where the position may not be yet */
-    const uint32_t from = jump_holds(c, id3) ? c->ch[c->jumped].start
-                                             : id3->elapsed;
+    const uint32_t from = place_now(c, id3);
     if (start)
         c->passed += (int32_t)(start - from);
     else if (c->again < 0)
@@ -351,14 +371,11 @@ bool chapters_skip(const struct mp3entry *id3, int direction)
     struct chapters *c = chapters_of(id3);
     if (!c || !(audio_status() & AUDIO_STATUS_PLAY))
         return false;
-    if (!jump_holds(c, id3))
-        c->jumped = -1;
-    int to = chapters_at(id3, id3->elapsed);
+    const unsigned long from = place_now(c, id3);
+    int to = chapter_at(c, from);
     if (direction > 0)
         to++;
-    /* a chapter just jumped to is in its first seconds, wherever it landed */
-    else if (to >= 0 && (to == c->jumped || id3->elapsed - c->ch[to].start
-                                            < (unsigned long)DEFAULT_SKIP_THRESH))
+    else if (to >= 0 && from - c->ch[to].start < (unsigned long)DEFAULT_SKIP_THRESH)
         to--;
     if (to < 0 || to >= c->count)
         return false;

@@ -4146,9 +4146,13 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
     *: "Lotarako Denbora"
+    ipod4g: "Lo-denbora"
+    ipodcolor: "Lo-denbora"
   </dest>
   <voice>
     *: "Lotarako Denbora"
@@ -25568,6 +25572,22 @@
   </source>
   <dest>
     *: "Ordenagailuaren soinua iPod-etik dator; kargatu bai, sinkronizatu ez."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "Kapitulu-amaiera"
+    ipod4g: "Kapitulua"
   </dest>
   <voice>
     *: ""

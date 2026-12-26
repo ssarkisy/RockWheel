@@ -41,7 +41,7 @@ struct chapters {
     uint8_t slots;              /* room for chapters; the names follow it */
     uint16_t names;             /* bytes of names used */
     int16_t current;            /* as chapters_changed() last saw it */
-    int16_t jumped;             /* the chapter a jump went to, -1 for none */
+    int16_t jumped;             /* the chapter the last jump went to, -1 for none */
     int32_t passed;             /* ms the jumps went over, less those gone back */
     int32_t again;              /* what was heard as a jump to 0:00 was asked,
                                    for its finish event; -1 for none */
@@ -64,12 +64,22 @@ int chapters_read_once(int fd, const struct mp3entry *id3, struct chapters *c,
 /* The playing track's, by its id3: 0 chapters without them, and for a song
    shorter than ten minutes whatever its file has */
 int chapters_count(const struct mp3entry *id3);
-/* The chapter at this time, -1 before the first or without chapters. A jump
-   lands where the codec can, some way before the chapter's start, and paused
-   it stays there: for the playing position the chapter jumped to is the
-   answer until playback is past its start or another seek is asked for. */
+/* The playing track's place is where it was asked to go. The codec lands where
+   it can, some way before that, or was sent there for a few seconds of what
+   was heard, and paused it stays there: until playback is past the place, the
+   place is the answer to where the track is, for the playing position. For the
+   audio thread: go, as a track starts and at each seek, to that time; stay, as
+   what was at that time is only decoded again, from there or before. */
+void chapters_go(unsigned long time);
+void chapters_stay(unsigned long time);
+/* The chapter at this time, -1 before the first or without chapters; for the
+   playing position, the chapter of the track's place */
 int chapters_at(const struct mp3entry *id3, unsigned long elapsed);
 unsigned long chapters_start(const struct mp3entry *id3, int chapter);
+/* where the chapter ends that the track is in at this position, or at its place
+   if that is later, as the next one starts; ULONG_MAX in the last and without
+   chapters, which end with the track */
+unsigned long chapters_end(const struct mp3entry *id3, unsigned long elapsed);
 /* its name, NULL without one */
 const char *chapters_name(const struct mp3entry *id3, int chapter,
                           char *buf, size_t size);

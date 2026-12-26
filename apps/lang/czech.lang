@@ -4135,9 +4135,13 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
     *: "Časovač vypnutí"
+    ipod4g: "Časovač vypnutí"
+    ipodcolor: "Čas vypnutí"
   </dest>
   <voice>
     *: "Časovač vypnutí"
@@ -27205,6 +27209,22 @@
   </source>
   <dest>
     *: "Počítač přehrává zvuk přes iPod, který se nabíjí a nesynchronizuje."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "Konec kapitoly"
+    ipod4g: "Kapitola"
   </dest>
   <voice>
     *: ""

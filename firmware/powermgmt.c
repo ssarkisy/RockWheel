@@ -101,6 +101,8 @@ static long sleeptimer_endtick;
 static bool sleeptimer_key_restarts = false;
 /* The number of seconds the sleep timer was last set to */
 static unsigned int sleeptimer_duration = 0;
+/* sleep_timer_run_out(): no minutes to wait for */
+static bool sleeptimer_run_out = false;
 
 #if CONFIG_CHARGING
 /* State of the charger input as seen by the power thread */
@@ -2051,6 +2053,15 @@ static void set_sleep_timer(int seconds)
         sleeptimer_endtick = 0;
     }
     sleeptimer_duration = seconds;
+    sleeptimer_run_out = false;
+}
+
+void sleep_timer_run_out(void)
+{
+    set_sleep_timer(0);
+    sleeptimer_endtick = current_tick - 1;
+    sleeptimer_run_out = true;
+    sleeptimer_active = true;
 }
 
 bool get_sleep_timer_active(void)
@@ -2714,8 +2725,9 @@ static void handle_sleep_timer(void)
 {
     if (TIME_AFTER(current_tick, sleeptimer_endtick)) {
 #ifdef HAVE_IDLE_SLEEP
-        /* pause the music and sleep, on a charger too */
-        if (!sleep_timer_foreign_sound())
+        /* pause the music and sleep, on a charger too; run out by the music's
+           own pause, what still sounds is the mixer's silent tail after it */
+        if (sleeptimer_run_out || !sleep_timer_foreign_sound())
         {
             set_sleep_timer(0);
             if (!shutdown_timeout && !sleeping)

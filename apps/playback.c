@@ -44,6 +44,7 @@
 #include "audio_thread.h"
 #include "playback.h"
 #include "storage.h"
+#include "powermgmt.h"
 #include "misc.h"
 #include "settings.h"
 #include "audiohw.h"
@@ -372,6 +373,25 @@ static bool stop_goes_on = false;
    and the place once the stop has replied) */
 static bool reload_held = false;
 static struct audio_resume_info reload_resume;
+
+/* The Sleep Timer's End of Chapter (audio_set_end_of_chapter()). The end is
+   looked for where the PCM plays, seconds behind the codec. */
+enum chapter_end_state
+{
+    CHAPTER_END_OFF = 0,
+    CHAPTER_END_SET,        /* nothing heard since the end was looked for */
+    CHAPTER_END_PAST,       /* the first heard since was past it already: the
+                               audio thread looks for it again from there */
+    CHAPTER_END_AHEAD,      /* the position is before the end */
+    /* The PCM waits, stopped, for the audio thread to pause the music: */
+    CHAPTER_END_REACHED,    /* at the next chapter's start */
+    CHAPTER_END_TRACK,      /* at the track's end */
+};
+static struct
+{
+    volatile enum chapter_end_state state; /* (A, O, PCM interrupt) */
+    unsigned long at;       /* ms; ULONG_MAX for the track's end */
+} chapter_end;
 
 /* Pending manual track skip offset */
 static int skip_offset = 0; /* (A, O) */
@@ -1653,6 +1673,58 @@ static void playing_chapters_sync(int chapters_hid)
         ? c : NULL;
 }
 
+/* End of Chapter for the chapter that this time in the track playing, or its
+   place (chapters_go()), is in: at each change of the place or the track, and
+   where the notice of a track's end is dropped */
+static void chapter_end_aim(unsigned long elapsed)
+{
+    if (chapter_end.state == CHAPTER_END_OFF)
+        return;
+    const struct mp3entry *id3 = id3_get(PLAYING_ID3);
+    /* music, chosen or skipped to, has none */
+    const bool speech = !valid_mp3entry(id3) || audio_track_kind(id3);
+    const unsigned long at = chapters_end(id3, elapsed);
+
+    pcm_play_lock();
+    const enum chapter_end_state was = chapter_end.state;
+    chapter_end.at = at;
+    /* not if it was switched off meanwhile */
+    if (was != CHAPTER_END_OFF)
+        chapter_end.state = speech ? CHAPTER_END_SET : CHAPTER_END_OFF;
+    pcm_play_unlock();
+
+    /* gone elsewhere just as the PCM stopped for it: what's buffered plays on */
+    if (was >= CHAPTER_END_REACHED && audio_pcmbuf_may_play())
+        pcmbuf_play_start();
+}
+
+/* The music pauses where the PCM stopped, without a fade: it goes on from
+   there with nothing lost. A pause asked for by then stays as it is. */
+static void chapter_end_pause(void)
+{
+    if (play_status == PLAY_PLAYING)
+    {
+        play_status = PLAY_PAUSED;
+        iap_on_play_status(play_status);
+        scrobbler_pause(true);
+        pcmbuf_pause(true);
+    }
+    chapter_end.state = CHAPTER_END_OFF;
+}
+
+/* What the PCM saw of the end: it stopped where a chapter ends within its
+   track, or was past the end from the start */
+static void chapter_end_check(void)
+{
+    if (chapter_end.state == CHAPTER_END_REACHED)
+    {
+        chapter_end_pause();
+        sleep_timer_run_out();
+    }
+    else if (chapter_end.state == CHAPTER_END_PAST)
+        chapter_end_aim(id3_get(PLAYING_ID3)->elapsed);
+}
+
 /* Bring the user current mp3entry up to date and set a new offset for the
    buffered metadata */
 static void playing_id3_sync(struct track_info *user_infop, struct audio_resume_info *resume_info, bool skip_resume_adjustments)
@@ -1687,6 +1759,8 @@ static void playing_id3_sync(struct track_info *user_infop, struct audio_resume_
     playing_chapters_sync(user_infop->chapters_hid);
 
     id3_mutex_unlock();
+
+    chapter_end_aim(id3_get(PLAYING_ID3)->elapsed);
 }
 
 /* Wipe-out track metadata - current is optional */
@@ -2199,6 +2273,10 @@ static bool audio_start_codec(bool auto_skip)
              cur_id3->title, cur_id3->elapsed, cur_id3->offset);
     }
 #endif /* HAVE_TAGCACHE */
+
+    /* the track heard's, not one the codec is ahead on: where it was left */
+    if (!auto_skip)
+        chapters_stay(cur_id3->elapsed);
 
     /* Rewind the required amount - if an autoresume was done, this also rewinds
        that by the setting's amount
@@ -3403,6 +3481,18 @@ static void audio_finalise_track_change(void)
         return;
     }
 
+    /* the track before ended by itself, the chapter with it; not one that
+       gave no sound (audio_pcmbuf_track_change()) */
+    const bool chapter_over = chapter_end.state == CHAPTER_END_TRACK
+                              && skip_pending != TRACK_SKIP_NONE;
+    if (chapter_over)
+    {
+        chapter_end_pause();
+        /* the track now current hasn't sounded */
+        paused_unheard = true;
+        paused_sounded = false;
+    }
+
     struct track_info info;
     bool have_info = track_list_current(0, &info);
     int track_id3_hid = have_info ? info.id3_hid : ERR_HANDLE_NOT_FOUND;
@@ -3437,6 +3527,7 @@ static void audio_finalise_track_change(void)
        this lookup and the copy */
     id3_write(PLAYING_ID3, bufgetid3(track_id3_hid));
     playing_chapters_sync(chapters_hid);
+    chapters_go(id3_get(PLAYING_ID3)->elapsed);
 
     /* The skip is technically over */
     skip_pending = TRACK_SKIP_NONE;
@@ -3447,6 +3538,11 @@ static void audio_finalise_track_change(void)
     id3_mutex_unlock();
 
     audio_playlist_track_change();
+
+    if (chapter_over)
+        sleep_timer_run_out();
+    else
+        chapter_end_aim(id3_get(PLAYING_ID3)->elapsed);
 
 #ifdef HAVE_PLAY_FREQ
     /* load a track left unloaded for its rate (audio_finish_load_track()), even
@@ -3516,7 +3612,7 @@ static bool audio_can_change_track(int *trackstat, enum pcm_track_change_type *t
     bool have_track = track_list_advance_current(1, &info);
 
     pause_on_track_change = have_track && single_mode_do_pause(info.id3_hid);
-    *type = pause_on_track_change
+    *type = pause_on_track_change || chapter_end.state != CHAPTER_END_OFF
                 ? TRACK_CHANGE_END_OF_DATA
                 : TRACK_CHANGE_AUTO;
 
@@ -3717,6 +3813,10 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
     if (!(flags & AUDIO_START_RESTART))
         reload_held = false;
 
+    /* before a restart takes its place, already the next chapter's */
+    if (flags & AUDIO_START_RESTART)
+        chapter_end_check();
+
     static struct audio_resume_info resume = { 0, 0, false, false, false };
     enum play_status old_status = play_status;
 
@@ -3860,6 +3960,12 @@ static void audio_start_playback(const struct audio_resume_info *resume_info,
     if (!paused_unheard)
         pcmbuf_sync_position_update();
 
+    /* the same play goes on by a restart or a reload */
+    if ((flags & AUDIO_START_RESTART) || (resume_info && resume_info->goes_on))
+        chapters_stay(resume.elapsed);
+    else
+        chapters_go(resume.elapsed);
+
     /* Start fill from beginning of playlist */
     playlist_peek_offset = -1;
     buf_set_base_handle(-1);
@@ -3925,9 +4031,13 @@ static void audio_stop_playback(void)
     if (play_status == PLAY_STOPPED)
         return;
 
+    /* the last track's end, and the chapter's: nothing to go on to paused */
+    const bool chapter_over = filling == STATE_ENDED
+                              && chapter_end.state == CHAPTER_END_TRACK;
+
     /* an album's end, its last song still the one playing; or another stop */
-    after_album_stopping(filling == STATE_ENDED && !stop_goes_on,
-                         id3_get(PLAYING_ID3)->path);
+    after_album_stopping(filling == STATE_ENDED && !stop_goes_on
+                         && !chapter_over, id3_get(PLAYING_ID3)->path);
 
     bool do_fade = global_settings.fade_on_stop && filling != STATE_ENDED
                    && !stop_at_once;
@@ -3941,6 +4051,11 @@ static void audio_stop_playback(void)
     halt_decoding_track(true);
     pcmbuf_play_stop();
     codec_unload();
+
+    if (chapter_over || (!stop_goes_on && !stop_at_once))
+        chapter_end.state = CHAPTER_END_OFF;
+    else if (chapter_end.state != CHAPTER_END_OFF)
+        chapter_end.state = CHAPTER_END_SET; /* for what plays next */
 
     /* The codec marks a track's end automatic as it decodes it, seconds
        before the end sounds: a stop then, but at the playlist's end, cuts the
@@ -3983,6 +4098,8 @@ static void audio_stop_playback(void)
     add_playbacklog(NULL); /* flush playback log */
     scrobbler_stopped();
     after_album_stopped();
+    if (chapter_over)
+        sleep_timer_run_out();
 }
 
 /* The music stopped to go on after, as the same play, by a reload
@@ -3993,6 +4110,7 @@ static bool audio_stop_to_go_on(void)
 {
     if (play_status == PLAY_STOPPED)
         return false;
+    chapter_end_check();
     const struct mp3entry *id3 = id3_get(PLAYING_ID3);
     /* a start the audio buffer turned away as it gave way: its own place */
     const bool refused = audiobuf_shrinking && audiobuf_start_refused;
@@ -4255,6 +4373,7 @@ static void audio_on_dir_skip(int direction)
     {
         /* The day the music died - finish-off whatever is playing and call it
            quits */
+        chapter_end_aim(id3_get(PLAYING_ID3)->elapsed);
         audio_monitor_end_of_playlist();
         return;
     }
@@ -4296,8 +4415,8 @@ unsigned int audio_seeks_taken(void)
 }
 
 /* Seek the playback of the current track to the specified time
-   (Q_AUDIO_FF_REWIND) */
-static void audio_on_ff_rewind(long time)
+   (Q_AUDIO_FF_REWIND, or again for Q_AUDIO_DECODE_AGAIN) */
+static void audio_on_ff_rewind(long time, bool again)
 {
     logf("%s(%ld)", __func__, time);
 
@@ -4321,6 +4440,11 @@ static void audio_on_ff_rewind(long time)
         struct mp3entry *id3 = id3_get(PLAYING_ID3);
         struct mp3entry *ci_id3 = id3_get(CODEC_ID3);
 
+        /* With End of Chapter no sound from before the seek plays after it: its
+           positions would be taken for the ones after */
+        if (chapter_end.state != CHAPTER_END_OFF)
+            audio_on_pre_ff_rewind();
+
         track_event_flags = TEF_NONE;
 
         if (time < 0)
@@ -4336,12 +4460,17 @@ static void audio_on_ff_rewind(long time)
                              track_event_flags | TEF_REWIND, id3);
         }
 
+        if (again)
+            chapters_stay(id3->elapsed);
+        else
+            chapters_go(time);
         id3->elapsed = time;
         scrobbler_seek();
         seeks_taken++;
         queue_reply(&audio_queue, 1);
 
         bool haltres = halt_decoding_track(pending == TRACK_SKIP_AUTO);
+        chapter_end_aim(time);
         /* decoded again from here: a tail faded out by a take-back isn't
            what comes next, a seek without the ff/rw pre-step keeping it */
         pcmbuf_forget_tail_fade();
@@ -4731,8 +4860,9 @@ void audio_playback_handler(struct queue_event *ev)
             break;
 
         case Q_AUDIO_FF_REWIND:
+        case Q_AUDIO_DECODE_AGAIN:
             LOGFQUEUE("playback < Q_AUDIO_FF_REWIND");
-            audio_on_ff_rewind(ev->data);
+            audio_on_ff_rewind(ev->data, ev->id == Q_AUDIO_DECODE_AGAIN);
             break;
 
         case Q_AUDIO_FLUSH:
@@ -4812,6 +4942,9 @@ void audio_playback_handler(struct queue_event *ev)
 
         /* after each message: the load it waits for may have ended */
         audio_check_complete_owed();
+
+        /* after any message of the listener's, who may have gone elsewhere */
+        chapter_end_check();
 
         /* Boosted only while a track loads or a load is still in the queue. Not
            while one waits for the audio before it (fill_waiting_hid): that can
@@ -4980,6 +5113,21 @@ void audio_pcmbuf_position_callback(unsigned long elapsed, off_t offset,
     }
 }
 
+bool audio_pcmbuf_chapter_over(unsigned long elapsed, unsigned int key)
+{
+    /* the same positions as above */
+    if (key == position_key && seeks_taken == seeks_posted)
+    {
+        const enum chapter_end_state state = chapter_end.state;
+        const bool past = elapsed >= chapter_end.at;
+        if (state == CHAPTER_END_SET)
+            chapter_end.state = past ? CHAPTER_END_PAST : CHAPTER_END_AHEAD;
+        else if (state == CHAPTER_END_AHEAD && past)
+            chapter_end.state = CHAPTER_END_REACHED;
+    }
+    return chapter_end.state == CHAPTER_END_REACHED;
+}
+
 /* Synchronize position info to the codec's */
 void audio_pcmbuf_sync_position(void)
 {
@@ -4991,6 +5139,10 @@ void audio_pcmbuf_sync_position(void)
  * been played */
 void audio_pcmbuf_track_change(bool pcmbuf)
 {
+    /* a track that gave no sound, as one that doesn't decode, ends no chapter */
+    if (chapter_end.state > CHAPTER_END_SET)
+        chapter_end.state = CHAPTER_END_TRACK;
+
     if (pcmbuf)
     {
         /* Notify of the change in special-purpose semaphore object */
@@ -5013,7 +5165,8 @@ bool audio_pcmbuf_skip_pending(void)
 
 bool audio_pcmbuf_may_play(void)
 {
-    return play_status == PLAY_PLAYING && !ff_rw_mode && !pause_on_track_change;
+    return play_status == PLAY_PLAYING && !ff_rw_mode && !pause_on_track_change
+           && chapter_end.state < CHAPTER_END_REACHED;
 }
 
 
@@ -5123,6 +5276,40 @@ void audio_play_paused(unsigned long elapsed, unsigned long offset)
     LOGFQUEUE("audio >| audio Q_AUDIO_PLAY paused: %lu %lX", elapsed, offset);
     audio_queue_send(Q_AUDIO_PLAY,
                      (intptr_t)&(struct audio_resume_info){ elapsed, offset, true, false, false });
+}
+
+void audio_set_end_of_chapter(bool on)
+{
+    /* the track heard, not one a skip under way previews: the skip has the
+       end looked for again */
+    id3_mutex_lock();
+    const struct mp3entry *id3 = id3_get(PLAYING_ID3);
+    on = on && play_status != PLAY_STOPPED && valid_mp3entry(id3)
+         && audio_track_kind(id3);
+    const unsigned long at = on ? chapters_end(id3, id3->elapsed) : 0;
+
+    pcm_play_lock();
+    /* once it has ended, the PCM waits for the pause that is on its way */
+    if (chapter_end.state < CHAPTER_END_REACHED)
+    {
+        chapter_end.at = at;
+        /* what plays now may be the last before the end; nothing does yet in a
+           track started paused */
+        chapter_end.state = !on ? CHAPTER_END_OFF
+                          : paused_unheard ? CHAPTER_END_SET : CHAPTER_END_AHEAD;
+    }
+    pcm_play_unlock();
+    id3_mutex_unlock();
+
+    /* The codec is past the track's end already, the next track mixed into
+       it: decoded again from here, without the crossfade */
+    if (on && skip_pending == TRACK_SKIP_AUTO && pcmbuf_crossfade_ahead())
+        dsp_change_heard_now(NULL);
+}
+
+bool audio_end_of_chapter(void)
+{
+    return chapter_end.state != CHAPTER_END_OFF && play_status != PLAY_STOPPED;
 }
 
 bool audio_paused_unheard(void)
@@ -5320,8 +5507,7 @@ void audio_pre_ff_rewind_wait(void)
     audio_queue_send(Q_AUDIO_PRE_FF_REWIND, 0);
 }
 
-/* Seek to the new time in the current track */
-void audio_ff_rewind(long time)
+static void post_seek(long id, long time)
 {
     /* A seek still waiting is superseded by this one, so at most one waits.
        Scrubbing while the audio thread is busy otherwise posts more than the
@@ -5330,11 +5516,23 @@ void audio_ff_rewind(long time)
        track's play, as a rewind taken up does; accepted, the window being a
        Previous or a jump to 0 followed by another seek within a busy spell. */
     if (queue_peek_ex(&audio_queue, NULL, QPEEK_REMOVE_EVENTS,
-                      QPEEK_FILTER1(Q_AUDIO_FF_REWIND)))
+                      QPEEK_FILTER2(Q_AUDIO_FF_REWIND, Q_AUDIO_DECODE_AGAIN)))
         seeks_taken++; /* superseded counts as taken */
     seeks_posted++;
+    audio_queue_post(id, time);
+}
+
+/* Seek to the new time in the current track */
+void audio_ff_rewind(long time)
+{
     LOGFQUEUE("audio > audio Q_AUDIO_FF_REWIND");
-    audio_queue_post(Q_AUDIO_FF_REWIND, time);
+    post_seek(Q_AUDIO_FF_REWIND, time);
+}
+
+void audio_decode_again(long time)
+{
+    LOGFQUEUE("audio > audio Q_AUDIO_DECODE_AGAIN");
+    post_seek(Q_AUDIO_DECODE_AGAIN, time);
 }
 
 /* Clear all but the currently playing track then rebuffer */

@@ -238,6 +238,9 @@ int get_battery_capacity(void); /* get local battery capacity value */
 void set_sleeptimer_duration(int minutes);
 bool get_sleep_timer_active(void);
 int get_sleep_timer(void);
+/* The Sleep Timer runs out now, as at the end of its minutes: for the app's
+   End of Chapter, whose music has paused or ended by itself (playback.c) */
+void sleep_timer_run_out(void);
 void set_keypress_restarts_sleep_timer(bool enable);
 void handle_auto_poweroff(void);
 void set_car_adapter_mode(bool setting);

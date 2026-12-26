@@ -58,6 +58,9 @@ enum pcm_track_change_type
 void pcmbuf_monitor_track_change(bool monitor);
 void pcmbuf_start_track_change(enum pcm_track_change_type type);
 bool pcmbuf_drop_next_track(void);
+/* The next track crossfades, or is about to, into the end of the one playing,
+   which hasn't been heard yet: call while the codec is on the next track */
+bool pcmbuf_crossfade_ahead(void);
 
 /* Crossfade */
 #ifdef HAVE_CROSSFADE

@@ -38,6 +38,7 @@ enum
     Q_AUDIO_SKIP,
     Q_AUDIO_PRE_FF_REWIND,
     Q_AUDIO_FF_REWIND,
+    Q_AUDIO_DECODE_AGAIN,       /* a seek too, superseded together with it */
     Q_AUDIO_FLUSH,
     Q_AUDIO_DIR_SKIP,
 

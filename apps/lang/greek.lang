@@ -4116,12 +4116,16 @@
   user: core
   <source>
     *: "Sleep Timer"
+    ipod4g: "Sleep Timer"
+    ipodcolor: "Sleep Timer"
   </source>
   <dest>
-    *: "Χρονοδιακόπτης ύπνου"
+    *: "Χρόνος ύπνου"
+    ipod4g: "Ύπνος"
+    ipodcolor: "Ώρα ύπνου"
   </dest>
   <voice>
-    *: "Χρονοδιακόπτης ύπνου"
+    *: "Χρόνος ύπνου"
   </voice>
 </phrase>
 <phrase>
@@ -28078,6 +28082,22 @@
   </source>
   <dest>
     *: "Ο υπολογιστής παίζει τον ήχο του από το iPod, που φορτίζει και δεν συγχρονίζεται."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SLEEP_TIMER_CHAPTER
+  desc: the last value of Sleep Timer's list while a podcast or an audiobook plays, and beside Sleep Timer on its row: it stops and the iPod sleeps where the chapter ends, or the file if it has no chapters
+  user: core
+  <source>
+    *: "End of Chapter"
+    ipod4g: "Chapter End"
+  </source>
+  <dest>
+    *: "Τέλος κεφαλαίου"
+    ipod4g: "Τέλος κεφ."
   </dest>
   <voice>
     *: ""
