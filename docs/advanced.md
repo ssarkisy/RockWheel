@@ -121,12 +121,27 @@ The iPod Video and iPod classic list the videos you sync with Finder or iTunes. 
 
 RockWheel plays H.264 video in the Baseline profile up to level 3.0, with AAC sound. The picture can be up to 640 × 480 at 30 frames per second. MPEG-4 (Part 2), other H.264 profiles, larger pictures and copy-protected videos don't play. If you open one, RockWheel tells you it can't be played. Videos play only on the iPod's own screen, not on a TV.
 
+**Recommended settings**
+
+| | Recommended | Largest |
+|---|---|---|
+| Picture | 320 × 240 | 640 × 480 |
+| Video bitrate | Up to 768 kbps | Up to 1,500 kbps |
+| Frame rate | Up to 30 fps | Up to 30 fps |
+| Sound | AAC at 128 kbps, 44.1 kHz stereo | AAC at 128 kbps, 44.1 kHz stereo |
+
+I recommend 320 × 240 because it's the size of the iPod's screen. The files are also about half as large as at 640 × 480. Widescreen videos keep their shape, so a 16:9 video becomes 320 × 180.
+
+At 640 × 480, I've tested the iPod Video only up to about 1,500 kbps. Fast scenes at that bitrate are already close to the most it can decode.
+
 To convert a video, install [FFmpeg](https://ffmpeg.org) and run this command. Replace `film.mkv` and `Film` with your own names.
 
 ```sh
-ffmpeg -i film.mkv -map 0:v:0 -map "0:a:0?" -sn -dn -vf "scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" -fpsmax 30 -c:v libx264 -profile:v baseline -level 3.0 -refs 1 -pix_fmt yuv420p -crf 21 -maxrate 2500k -bufsize 2500k -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart -metadata title="Film" Film.m4v
+ffmpeg -i film.mkv -map 0:v:0 -map "0:a:0?" -sn -dn -vf "scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" -fpsmax 30 -c:v libx264 -profile:v baseline -level 3.0 -refs 1 -pix_fmt yuv420p -crf 18 -maxrate 768k -bufsize 768k -c:a aac -b:a 128k -ar 44100 -ac 2 -movflags +faststart -metadata title="Film" Film.m4v
 ```
 
+- **640 × 480.** To make a larger video, change `320:240` to `640:480`, `-crf 18` to `-crf 21` and both `768k` values to `1500k`.
+- **Other sizes.** For the iPod Video, make the picture 320 or 640 pixels wide. It shows anything larger than 320 × 240 at half size, so a 480 × 270 video fills only part of the screen.
 - **Keep the `.m4v` extension in the command.** FFmpeg then marks the video as made for an iPod. Finder may refuse to copy an `.mp4` video to an iPod Video, and renaming the file may not be enough.
 - **Reference frames.** The iPod classic can't play videos with three or more reference frames. At 640 × 480, the iPod Video can't play videos with four or more. The command above uses one.
 - **Trimmed videos.** If a video was cut without re-encoding, you may not hear the first few seconds. The sound starts together with the first picture.
