@@ -21915,3 +21915,37 @@
     videos_menu: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_CONTINUE_WATCHING
+  desc: the title over the list that LANG_VIDEOS_CONTINUE opens: the videos begun and not watched to the end, as TV apps have it
+  user: core
+  <source>
+    *: none
+    videos_menu: "Continue Watching"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Jätka vaatamist"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Jätka vaatamist"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEOS_CONTINUE
+  desc: the first row of Videos, over Movies: opens the videos begun and not watched to the end (LANG_CONTINUE_WATCHING). Short: the row is half the screen wide, room for about "Video Podcasts"
+  user: core
+  <source>
+    *: none
+    videos_menu: "Continue"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "Jätka"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: "Jätka"
+  </voice>
+</phrase>

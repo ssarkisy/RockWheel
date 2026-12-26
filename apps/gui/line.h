@@ -62,6 +62,9 @@ enum line_styles {
 
 struct scroll_pace;
 
+/* What follows a line's name (line_desc.badge) */
+enum line_badge { LINE_BADGE_NONE, LINE_BADGE_EXPLICIT, LINE_BADGE_BEGUN };
+
 struct line_desc {
     /* height of the line (in pixels). -1 to inherit the height
      * from the font. The text will be centered if the height is larger,
@@ -125,8 +128,11 @@ struct line_desc {
        Explicit Badge on (global_settings.explicit_badge) in a theme with
        UI_METRIC_EXPLICIT_BADGE. A text too wide for its room with the
        badge ends in "…" before it; scrolling, it has the badge at the same
-       place and scrolls short of it. Left to right only */
-    bool badge;
+       place and scrolls short of it. Left to right only.
+       Or, with LINE_BADGE_BEGUN, the half dot of a podcast's episode begun
+       (LINE_MARK_HALF) in the badge's place, whatever the setting; right to
+       left too, at the text's left */
+    uint8_t badge;      /* enum line_badge */
     /* A line that scrolls, on the main screen, at a pace of its own rather
        than Scroll Speed's and Scroll Delay's (lcd_scroll_set_pace()); NULL
        for theirs */
@@ -286,6 +292,10 @@ const char *line_fit(const char *text, int font, int width, char *buf,
    takes the mark out of it. The part's background is drawn already, by a
    put_line() of no text */
 #define SUBLINE_ACCENT_END '\x1f'
+/* What comes after the last of these, which isn't drawn, is shown whole, as a
+   video's times after its show: the text before it is cut short for it. Not
+   in a line with an accented start */
+#define SUBLINE_TAIL '\x1e'
 void line_draw_subline(struct screen *display, int font, int x, int y,
                        int top_dy, const struct line_desc *line,
                        const char *text, unsigned value_colour);

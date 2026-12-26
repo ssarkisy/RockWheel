@@ -258,6 +258,7 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->callback_is_group = NULL;
     gui_list->callback_is_playing = NULL;
     gui_list->callback_is_explicit = NULL;
+    gui_list->callback_is_begun = NULL;
     gui_list->callback_get_mark = NULL;
     gui_list->callback_get_lead = NULL;
     gui_list->lead_digits = 0;
@@ -871,6 +872,12 @@ void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
         bool (*is_explicit)(int item, void *data))
 {
     lists->callback_is_explicit = is_explicit;
+}
+
+void gui_synclist_set_begun_callback(struct gui_synclist * lists,
+        bool (*is_begun)(int item, void *data))
+{
+    lists->callback_is_begun = is_begun;
 }
 
 void gui_synclist_set_subline_callback(struct gui_synclist * lists,

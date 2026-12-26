@@ -704,12 +704,17 @@ static void check_memory(void)
     CHECK(file_bytes("/Playlists/Road Trip.m3u8", after) > 0);
 }
 
-static int videos_listed(void)
+static struct video_list *videos_load(void)
 {
     static uint32_t buf[4096];
-    struct video_list list;
+    static struct video_list list;
     video_library_load(&list, buf, sizeof(buf));
-    return list.count;
+    return &list;
+}
+
+static int videos_listed(void)
+{
+    return videos_load()->count;
 }
 
 /* The whole list a sync's import made, by the imports after it. */
@@ -739,8 +744,16 @@ static void check_videos(void)
        given all there was. */
     h.db_mtime++;
     CHECK(whole_file_write(STATE_FILE, &h, sizeof(h)));
+    /* Nor do the places of videos it lacks go, until one is whole. */
+    static const char *const gone = "/iPod_Control/Music/F99/GONE.m4v";
+    const struct video_place place = { .sample = 50, .samples = 100 };
+    const struct video_list *const list = videos_load();
+    char there[MAX_PATH];
+    strlcpy(there, video_text(list, list->videos[1].path), sizeof(there));
+    video_place_put(there, &place);
     for (int i = 0; i < 2; i++)
     {
+        video_place_put(gone, &place);
         videos_fail.no_memory = i == 0;
         videos_fail.no_room = i == 1;
         for (int again = 0; again < 3; again++)
@@ -751,9 +764,12 @@ static void check_videos(void)
             CHECK_EQ(itunesdb_covers_short(), i == 0 && again == 2);
             CHECK_EQ(videos_listed(), 0);
             CHECK(!video_library_songs_left());
+            CHECK_EQ(video_place_get(gone, 100), 50);
         }
         videos_fail.no_memory = videos_fail.no_room = false;
         itunesdb_import_tracks(true, NULL, &done, &total);
+        CHECK_EQ(video_place_get(gone, 100), 0);
+        CHECK_EQ(video_place_get(there, 100), 50);
         CHECK_EQ(videos_listed(), 3);
         CHECK(video_library_songs_left());
         video_library_songs_out();

@@ -34,6 +34,7 @@
 #include "sortkey.h"
 #include "itunesdb.h"
 #include "video_library.h"
+#include "video_places.h"
 
 #define VIDEOS_FILE    ROCKBOX_DIR "/itunesdb_videos.dat"
 #define VIDEOS_MAGIC   0x56494252 /* "RBIV" */
@@ -317,7 +318,8 @@ bool video_library_end(bool loaded, bool whole, uint32_t db_size,
     made.hdr.db_size = db_size;
     made.hdr.db_mtime = db_mtime;
     made.hdr.whole = whole && !made.full;
-    if (loaded && !videos_write())
+    const bool written = loaded && videos_write();
+    if (loaded && !written)
     {
         /* None rather than missing, as with the disk full: the import isn't
            made again at every boot for them. */
@@ -328,6 +330,18 @@ bool video_library_end(bool loaded, bool whole, uint32_t db_size,
     }
     else if (!loaded && !itunesdb_exists())
         remove(VIDEOS_FILE);
+    if (written && made.hdr.whole)
+    {
+        /* videos_write() pinned them */
+        const int count = made.hdr.count;
+        const struct video_list list = {
+            .videos = count ? core_get_data(made.videos.handle) : NULL,
+            .count = count,
+            .text = count ? core_get_data(made.texts.handle) : NULL,
+            .text_size = made.hdr.text_size,
+        };
+        video_places_sync(&list);
+    }
     room_free(&made.hashes);
     room_free(&made.videos);
     room_free(&made.texts);

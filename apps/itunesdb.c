@@ -80,6 +80,9 @@
 #ifdef HAVE_VIDEOS_MENU
 #include "video_library.h"
 #endif
+#ifdef HAVE_HW_VIDEO_DECODER
+#include "video_places.h"
+#endif
 
 /* core_alloc(), and once more after the dircache is built if that fails: the
    build takes all the free memory for a while at boot, and an import then
@@ -16792,7 +16795,10 @@ void itunesdb_files_boot(void)
 {
     static const char *const kept[] = {
         STATE_FILE, PENDING_FILE, UNSENT_FILE, FLAGS_FILE, NOTES_FILE,
-        IDS_FILE, ITUNESDB_MOVED_LIST, OTG_FILE
+        IDS_FILE, ITUNESDB_MOVED_LIST, OTG_FILE,
+#ifdef HAVE_HW_VIDEO_DECODER
+        VIDEO_PLACES_FILE,
+#endif
     };
     fw_recover_files(ROCKBOX_DIR, kept, ARRAYLEN(kept), kept_new_whole);
     lp_files_boot();

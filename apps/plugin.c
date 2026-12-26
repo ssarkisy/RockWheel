@@ -1078,6 +1078,8 @@ static const struct plugin_api rockbox_api = {
     volume_percent,
     button_clear_pressed,
     splash_until_event,
+    video_place_get,
+    video_place_put,
 #endif
 };
 

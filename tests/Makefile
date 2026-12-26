@@ -79,6 +79,8 @@
 #                                boot's recovery of them, each operation
 #                                failing or cut, an earlier firmware's .new
 #                                among them
+#   make -C tests check-places   where the videos begun were left, for the player
+#                                and the lists, each operation failing or cut
 #   make -C tests check-orders   the Songs orders' sort from a hint, and its
 #                                proof
 #   make -C tests check-bar      a bar's slider's place and the skins'
@@ -168,7 +170,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-hang check-fw check-settings check-orders check-bar check-iap \
 	check-iap2 check-usblog check-usbfallback check-compilations check-genres \
 	check-genres-tags check-comments check-tag-walks check-codec-walks \
-	check-diskuse clean
+	check-diskuse check-places clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_rebuild \
 	$(BUILD)/test_cover_noise \
@@ -179,7 +181,7 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_iap2_copy \
 	$(BUILD)/test_usb_acclog $(BUILD)/test_usb_fallback $(BUILD)/test_genres \
 	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio \
-	$(BUILD)/test_disk_use
+	$(BUILD)/test_disk_use $(BUILD)/test_places
 
 all: $(BUILD)/test_libcheck
 
@@ -193,7 +195,8 @@ check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-iap \
 	check-iap2 check-usblog check-usbfallback check-genres check-genres-tags \
 	check-history-sort \
-	check-comments check-tag-walks check-codec-walks check-diskuse
+	check-comments check-tag-walks check-codec-walks check-diskuse \
+	check-places
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -239,7 +242,8 @@ $(OBJ)/rebuild/%.o: $(TESTS)/rebuild/%.c
 # itunesdb_album_key()
 $(BUILD)/test_keys: $(OBJ)/keys/test_keys.o $(OBJ)/apps/album_years.o \
 		$(OBJ)/apps/itunesdb.o $(OBJ)/apps/covers_table.o \
-		$(OBJ)/apps/cover_noise.o $(OBJ)/lib/videos.o $(FIRMWARE_OBJ) \
+		$(OBJ)/apps/cover_noise.o $(OBJ)/lib/videos.o \
+		$(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) \
 		$(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
@@ -251,7 +255,7 @@ check-keys: $(BUILD)/test_keys
 # its parser's static functions
 $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
-		$(FIRMWARE_OBJ) $(LIB_OBJ)
+		$(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) $(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
@@ -260,7 +264,8 @@ $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 $(BUILD)/test_rebuild: $(OBJ)/rebuild/test_rebuild.o \
 		$(OBJ)/apps/synced_covers.o $(OBJ)/firmware/common/ipod_description.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
-		$(OBJ)/lib/videos.o $(FIRMWARE_OBJ) $(LIB_OBJ)
+		$(OBJ)/lib/videos.o $(OBJ)/apps/video_places.o $(FIRMWARE_OBJ) \
+		$(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 
@@ -895,6 +900,23 @@ FW_RUN := $(BUILD)/fw
 check-fw: $(BUILD)/test_fw
 	@rm -rf $(FW_RUN)
 	@$(BUILD)/test_fw $(FW_RUN)
+
+# video_places.c over the same failing simfs.c
+$(OBJ)/places/%.o: $(TESTS)/places/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -Wall -MMD -c $< -o $@
+
+$(BUILD)/test_places: $(OBJ)/places/test_places.o $(OBJ)/fw/simfs.o \
+		$(OBJ)/apps/video_places.o $(OBJ)/apps/file_write.o \
+		$(OBJ)/lib/stubs.o $(OBJ)/lib/check.o $(FIRMWARE_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+PLACES_RUN := $(BUILD)/places
+check-places: $(BUILD)/test_places
+	@rm -rf $(PLACES_RUN)
+	@$(BUILD)/test_places $(PLACES_RUN)
 
 # config.cfg's and .resume.cfg's saves and the boot's recovery, as
 # settings/make_src.py takes them out of apps/settings.c, with file_write.c

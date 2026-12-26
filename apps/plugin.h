@@ -89,6 +89,7 @@ int plugin_open(const char *plugin, const char *parameter);
 #include "audio.h"
 #include "hw_video_decoder.h"
 #include "hw_video_display.h"
+#include "video_places.h"
 #include "voice_thread.h"
 #include "root_menu.h"
 #include "talk.h"
@@ -196,7 +197,7 @@ int plugin_open(const char *plugin, const char *parameter);
  * number. The counts of the core's and the Extras' phrases are in it too, as
  * a plugin takes its words by their numbers, and so is the database's count
  * of tags, as a tag added moves the numbers of the virtual ones after it. */
-#define PLUGIN_API_REVISION 181
+#define PLUGIN_API_REVISION 182
 #define PLUGIN_API_VERSION ((unsigned short)(0x8000 | ((PLUGIN_API_REVISION * 4099u \
     + sizeof(struct plugin_api) * 3u + sizeof(struct user_settings) * 5u \
     + sizeof(struct mp3entry) * 7u + sizeof(struct gui_synclist) * 11u \
@@ -1354,6 +1355,9 @@ struct plugin_api {
     void (*button_clear_pressed)(void);
     /* A message that a system event ends, left in the queue (splash.h). */
     void (*splash_until_event)(int ticks, const char *str);
+    /* Where the videos begun were left (video_places.h). */
+    uint32_t (*video_place_get)(const char *path, uint32_t samples);
+    void (*video_place_put)(const char *path, const struct video_place *place);
 #endif
 };
 

@@ -203,6 +203,9 @@ struct gui_synclist
     /* an explicit song's row, its name with the explicit badge after it
        (line_desc.badge); can be NULL */
     bool (*callback_is_explicit)(int item, void *data);
+    /* a video begun, a half dot after its name (LINE_BADGE_BEGUN); can be
+       NULL */
+    bool (*callback_is_begun)(int item, void *data);
     /* the mark before a row's name, as enum line_mark (line.h); can be NULL */
     int (*callback_get_mark)(int item, void *data);
     /* a short text before a row's name, in a column of its own, as an
@@ -350,6 +353,8 @@ extern void gui_synclist_set_foot(struct gui_synclist * lists, int rows,
         void (*draw_foot)(struct screen *display, int y, void *data));
 extern void gui_synclist_set_explicit_callback(struct gui_synclist * lists,
         bool (*is_explicit)(int item, void *data));
+extern void gui_synclist_set_begun_callback(struct gui_synclist * lists,
+        bool (*is_begun)(int item, void *data));
 /* How much narrower the rows' text is drawn with a scrollbar beside them,
    for the list with so many rows: the scrollbar's width, or 0 if it doesn't
    scroll or the theme's scrollbar is a capsule or a line, as list_draw() has

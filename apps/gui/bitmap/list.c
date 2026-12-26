@@ -1614,9 +1614,12 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         /* the song playing, a speaker at the right end, on any row */
         if (list->callback_is_playing && list->callback_is_playing(i, list->data))
             style |= STYLE_PLAYING;
-        /* an explicit song's badge after its name */
-        linedes.badge = list->callback_is_explicit && screen == SCREEN_MAIN
-                        && list->callback_is_explicit(i, list->data);
+        /* an explicit song's badge after its name, or a begun video's */
+        linedes.badge = screen != SCREEN_MAIN ? LINE_BADGE_NONE
+            : list->callback_is_explicit && list->callback_is_explicit(i, list->data)
+            ? LINE_BADGE_EXPLICIT
+            : list->callback_is_begun && list->callback_is_begun(i, list->data)
+            ? LINE_BADGE_BEGUN : LINE_BADGE_NONE;
 
 #ifdef HAVE_LCD_COLOR
         /* it's at the right end, over the start of right-to-left text; a
@@ -1676,7 +1679,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             first.style &= _STYLE_DECO_MASK;
             first.value[0] = '\0';
             first.scroll = false;
-            first.badge = false;
+            first.badge = LINE_BADGE_NONE;
             first.height = 1;
             first.row_top = 0;
             first.row_height = row_h + 1;
@@ -1838,7 +1841,7 @@ void list_draw(struct screen *display, struct gui_synclist *list)
         linedes.row_top = 0;
         linedes.text_dy = row_text_dy;
     }
-    linedes.badge = false;
+    linedes.badge = LINE_BADGE_NONE;
     /* the foot, as much of it as shows: what's below the viewport cut off */
     if (list->foot_rows && foot < end && screen == SCREEN_MAIN)
         list->callback_draw_foot(display, (foot - start) * row_h + draw_offset,

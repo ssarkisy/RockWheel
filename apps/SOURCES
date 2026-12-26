@@ -105,6 +105,9 @@ video_library.c
 video_covers.c
 videos_screen.c
 #endif
+#ifdef HAVE_HW_VIDEO_DECODER
+video_places.c
+#endif
 list_covers.c
 artist_rows.c
 music_search.c

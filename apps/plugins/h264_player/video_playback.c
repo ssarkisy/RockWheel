@@ -32,8 +32,6 @@
 
 #include "plugin.h"
 #include "button.h"
-#include "crc32.h"
-#include "dir.h"
 #include "file.h"
 #include "font.h"
 #include "kernel.h"
@@ -41,7 +39,6 @@
 #include "lcd.h"
 #include "mp4_demux.h"
 #include "pcmbuf.h"
-#include "rbpaths.h"
 #include "settings.h"
 #include "sound.h"
 #include "system.h"
@@ -102,17 +99,6 @@
 #define VIDEO_SAME_KEY           2
 #define VIDEO_TROUBLES           4      /* told in health.log, a video */
 #endif
-#define VIDEO_RESUME_MAGIC       0x48323634u
-#define VIDEO_RESUME_FILE        PLUGIN_APPS_DATA_DIR \
-                                 "/h264-resume-%08lx.dat"
-
-struct video_resume_record
-{
-    uint32_t magic;
-    uint32_t path_crc;
-    int32_t frame;
-    int32_t total_frames;
-};
 
 struct video_pool
 {
@@ -221,9 +207,10 @@ static struct video_play
 #else
     uint32_t last_sample;       /* the last decoded: the place */
 #endif
-    uint32_t good_sample;       /* the last that gave a picture, 0 for none:
-                                 * the place within damage, which can be too
-                                 * long to get past from its middle */
+    uint32_t good_sample;       /* the last that gave a picture, before one the
+                                 * place it was opened at, 0 for none: the place
+                                 * within damage, which can be too long to get
+                                 * past from its middle */
 #ifndef HAVE_HW_VIDEO_AHEAD
     uint32_t lead;              /* samples decoded ahead of output */
     uint32_t pts_ring[VIDEO_PTS_RING];
@@ -585,67 +572,42 @@ static uint32_t video_next_keyframe(const struct mp4v_demux_res *demux,
     return demux->num_samples;
 }
 
-static void video_resume_filename(const char *path, char *filename,
-                                  size_t size, uint32_t *crc_out)
+/* The file's length, as iTunesDB has it: the sound may run on after the
+ * pictures. */
+static uint32_t video_file_ms(const struct video_play *p)
 {
-    uint32_t crc = rb->crc_32(path, rb->strlen(path), 0xffffffff);
+    const struct mp4v_demux_res *demux = &p->demux;
+    const uint32_t frame = demux->audio_frame_samples ?
+                           demux->audio_frame_samples : 1024;  /* AAC's */
+    uint64_t sound = 0;
 
-    rb->snprintf(filename, size, VIDEO_RESUME_FILE, (unsigned long)crc);
-    if (crc_out != NULL)
-        *crc_out = crc;
-}
-
-static uint32_t video_resume_load(const char *path, uint32_t total_samples)
-{
-    struct video_resume_record record;
-    char filename[MAX_PATH];
-    uint32_t crc;
-    int fd;
-
-    video_resume_filename(path, filename, sizeof(filename), &crc);
-    fd = rb->open(filename, O_RDONLY);
-    if (fd < 0)
-        return 0;
-    if (rb->read(fd, &record, sizeof(record)) != sizeof(record))
-    {
-        rb->close(fd);
-        return 0;
-    }
-    rb->close(fd);
-    if (record.magic != VIDEO_RESUME_MAGIC || record.path_crc != crc ||
-        record.total_frames != (int32_t)total_samples || record.frame <= 0 ||
-        record.frame >= (int32_t)(total_samples * 95u / 100u))
-        return 0;
-    return (uint32_t)record.frame;
-}
-
-static void video_resume_save(const char *path, uint32_t sample,
-                              uint32_t total_samples)
-{
-    struct video_resume_record record;
-    char filename[MAX_PATH];
-    uint32_t crc;
-
-    video_resume_filename(path, filename, sizeof(filename), &crc);
-    if (sample == 0 || sample >= total_samples * 95u / 100u)
-    {
-        rb->remove(filename);
-        return;
-    }
-    rb->mkdir(PLUGIN_APPS_DATA_DIR);
-    record.magic = VIDEO_RESUME_MAGIC;
-    record.path_crc = crc;
-    record.frame = (int32_t)sample;
-    record.total_frames = (int32_t)total_samples;
-    rb->whole_file_write(filename, &record, sizeof(record));
+    if (demux->audio_format && demux->audio_sample_rate &&
+        !demux->audio_block_align)
+        sound = demux->audio_start_ms + (uint64_t)demux->audio_num_samples *
+                frame * 1000 / demux->audio_sample_rate;
+    return MAX(p->duration_ms, sound);
 }
 
 static void video_place_save(const struct video_play *p)
 {
-    if (p->started)
-        video_resume_save(p->path, p->ended ? 0 :
-                          p->failures ? p->good_sample : p->last_sample,
-                          p->demux.num_samples);
+    if (!p->started)
+        return;
+    struct video_place place = {
+        .sample = p->last_sample,
+        .samples = p->demux.num_samples, .length = video_file_ms(p)
+    };
+    if (p->ended)
+        place.sample = 0;
+    else if (p->failures)
+        place.sample = p->good_sample;
+    else if (!p->have_picture)
+        /* still at the key picture before the place it was opened at, or past
+         * it by the sound alone */
+        place.sample = MAX(p->last_sample, p->good_sample);
+    struct video_timing timing;
+    video_timing_for_sample(&p->demux, place.sample, &timing);
+    place.ms = video_pts_ms(&p->demux, &timing);
+    rb->video_place_put(p->path, &place);
 }
 
 static void video_boost(struct video_play *p, bool on)
@@ -1081,7 +1043,8 @@ static int video_start(struct video_play *p, void *buffer, size_t size)
     rb->sound_set(SOUND_VOLUME, rb->global_status->volume);
     video_start_audio(p);
 
-    uint32_t sample = video_resume_load(p->path, p->demux.num_samples);
+    uint32_t sample = rb->video_place_get(p->path, p->demux.num_samples);
+    p->good_sample = sample;
     while (sample > 0 && !mp4v_is_keyframe(&p->demux, sample))
         sample--;
 #ifdef HAVE_HW_VIDEO_AHEAD
@@ -1790,7 +1753,12 @@ enum video_result video_h264_play(const char *filepath, void *buffer,
 #endif
     p->ended = next == VIDEO_ENDED;
     if (next == VIDEO_FAILED)
+    {
         p->failures++;
+        /* from the place it was opened at it would never play */
+        if (!p->have_picture)
+            p->good_sample = 0;
+    }
     video_close(NULL);
     if (phrase < 0)
         return VIDEO_NO_VIDEO;
