@@ -1379,10 +1379,27 @@ static const struct glyph glyphs[UI_THEME_COUNT][GLYPH_COUNT] = {
     },
 };
 
-static const struct glyph *glyph(int which)
+#ifdef HAVE_VIDEOS_MENU
+/* the film of a video without a cover, on the note's tile */
+#include "video_glyphs.h"
+static const struct glyph films[UI_THEME_COUNT] = {
+    [UI_THEME_CLASSIC]    = { classic_film_alpha, CLASSIC_FILM_W, CLASSIC_FILM_H, 0 },
+    [UI_THEME_CLASSIC_5G] = { classic_film_alpha, CLASSIC_FILM_W, CLASSIC_FILM_H, 0 },
+    [UI_THEME_MODERN]     = { modern_film_alpha, MODERN_FILM_W, MODERN_FILM_H, 0 },
+    [UI_THEME_NEO]        = { neo_film_alpha, NEO_FILM_W, NEO_FILM_H, 0 },
+    [UI_THEME_DIETER]     = { dieter_film_alpha, DIETER_FILM_W, DIETER_FILM_H, 0 },
+};
+#endif
+
+static int glyph_theme(void)
 {
     const int theme = global_settings.ui_theme;
-    return &glyphs[theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC][which];
+    return theme >= 0 && theme < UI_THEME_COUNT ? theme : UI_THEME_CLASSIC;
+}
+
+static const struct glyph *glyph(int which)
+{
+    return &glyphs[glyph_theme()][which];
 }
 
 #define CHEVRON_W    (glyph(GLYPH_CHEVRON)->w)
@@ -2419,6 +2436,32 @@ void line_draw_note_rows(const unsigned char *alpha, int stride, int w, int h,
 #endif
 }
 
+/* the tile in a missing cover's place, h rows of it, and the note on it, or a
+   video's film in the note's colours */
+static void draw_tile(struct screen *display, int x, int y, int h, bool film)
+{
+    const unsigned fg = display->get_foreground();
+    display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
+    display->set_drawmode(DRMODE_SOLID);
+    display->fillrect(x, y, LINE_COVER_SIZE, h);
+#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
+    if (display->screen_type == SCREEN_MAIN)
+    {
+#ifdef HAVE_VIDEOS_MENU
+        const struct glyph *const g = film ? &films[glyph_theme()]
+                                           : glyph(GLYPH_SMALL_NOTE);
+#else
+        const struct glyph *const g = glyph(GLYPH_SMALL_NOTE);
+#endif
+        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (LINE_COVER_SIZE - g->w) / 2,
+                       y + MAX(h - g->h, 0) / 2);
+    }
+#endif
+    (void)film;
+    display->set_foreground(fg);
+    display->set_drawmode(DRMODE_SOLID);
+}
+
 void line_draw_cover(struct screen *display, int x, int y, int h,
                      const fb_data *pixels)
 {
@@ -2432,21 +2475,15 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
         return;
     }
     /* as an album's header has it in its cover's place, smaller */
-    const unsigned fg = display->get_foreground();
-    display->set_foreground(ui_colour(UI_COLOUR_COVER_TILE));
-    display->set_drawmode(DRMODE_SOLID);
-    display->fillrect(x, y, LINE_COVER_SIZE, h);
-#if defined(HAVE_LCD_COLOR) && !defined(DISABLE_ALPHA_BITMAP)
-    if (display->screen_type == SCREEN_MAIN)
-    {
-        const struct glyph *const g = glyph(GLYPH_SMALL_NOTE);
-        line_draw_note(g->alpha, g->w, MIN(g->h, h), x + (LINE_COVER_SIZE - g->w) / 2,
-                       y + MAX(h - g->h, 0) / 2);
-    }
-#endif
-    display->set_foreground(fg);
-    display->set_drawmode(DRMODE_SOLID);
+    draw_tile(display, x, y, h, false);
 }
+
+#ifdef HAVE_VIDEOS_MENU
+void line_draw_film_tile(struct screen *display, int x, int y, int h)
+{
+    draw_tile(display, x, y, MIN(h, LINE_COVER_SIZE), true);
+}
+#endif
 
 void line_draw_folder_tile(struct screen *display, int x, int y, int h)
 {

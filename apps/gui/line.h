@@ -352,6 +352,10 @@ void line_draw_cover(struct screen *display, int x, int y, int h,
 /* a folder's tile in a cover's place, as Playlists' rows with covers have
    it: the folder's mark at its size, in the second lines' grey; h rows of it */
 void line_draw_folder_tile(struct screen *display, int x, int y, int h);
+#ifdef HAVE_VIDEOS_MENU
+/* and the film of a video without a cover, in the note's colours */
+void line_draw_film_tile(struct screen *display, int x, int y, int h);
+#endif
 /* text in the font, the middle of its ink's box on the pixels' corner (cx,
    cy), in the foreground; each glyph from the font its letter comes from.
    by_mass: across by the middle of its ink's weight instead, the pixel

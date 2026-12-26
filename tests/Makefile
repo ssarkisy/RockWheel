@@ -239,7 +239,7 @@ $(OBJ)/rebuild/%.o: $(TESTS)/rebuild/%.c
 # itunesdb_album_key()
 $(BUILD)/test_keys: $(OBJ)/keys/test_keys.o $(OBJ)/apps/album_years.o \
 		$(OBJ)/apps/itunesdb.o $(OBJ)/apps/covers_table.o \
-		$(OBJ)/apps/cover_noise.o $(FIRMWARE_OBJ) \
+		$(OBJ)/apps/cover_noise.o $(OBJ)/lib/videos.o $(FIRMWARE_OBJ) \
 		$(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
@@ -260,7 +260,7 @@ $(BUILD)/test_itunesdb: $(OBJ)/itunesdb/test_itunesdb.o \
 $(BUILD)/test_rebuild: $(OBJ)/rebuild/test_rebuild.o \
 		$(OBJ)/apps/synced_covers.o $(OBJ)/firmware/common/ipod_description.o \
 		$(OBJ)/apps/covers_table.o $(OBJ)/apps/cover_noise.o \
-		$(FIRMWARE_OBJ) $(LIB_OBJ)
+		$(OBJ)/lib/videos.o $(FIRMWARE_OBJ) $(LIB_OBJ)
 	@echo LD $(notdir $@)
 	@$(HOST_CC) $(LDFLAGS) -o $@ $^
 

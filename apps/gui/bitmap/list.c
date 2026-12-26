@@ -1758,8 +1758,30 @@ void list_draw(struct screen *display, struct gui_synclist *list)
             /* the row's whole height, over the bar's first columns; of a row
                lower than the cover (Modern's and Neo's 35 on the Video), the
                cover's top rows */
-            const int cover_h = MIN(LINE_COVER_SIZE, row_h);
-            const int cover_y = list_info.y + (row_h - cover_h) / 2;
+            int cover_h = MIN(LINE_COVER_SIZE, row_h);
+            int cover_y = list_info.y + (row_h - cover_h) / 2;
+#ifdef HAVE_LCD_COLOR
+            int left = 0, cover_w = LINE_COVER_SIZE;
+#endif
+#ifdef HAVE_VIDEOS_MENU
+            if (LIST_COVER_KIND(cover) == LIST_COVER_FITTED)
+            {
+                const int h = MIN(cover_h, LIST_COVER_H(cover));
+                cover_w = LIST_COVER_W(cover);
+                left = (LINE_COVER_SIZE - cover_w) / 2;
+                cover_y += (cover_h - h) / 2;
+                cover_h = h;
+                display->bitmap_part(cover_pixels, 0, 0,
+                                     STRIDE(display->screen_type, cover_w,
+                                            LIST_COVER_H(cover)),
+                                     list_info.x + cover_x + left, cover_y,
+                                     cover_w, cover_h);
+            }
+            else if (cover == LIST_COVER_FILM)
+                line_draw_film_tile(display, list_info.x + cover_x, cover_y,
+                                    cover_h);
+            else
+#endif
             if (cover == LIST_COVER_UNSUPPORTED)
                 cover_caution_tile(display, list_info.x + cover_x, cover_y,
                                    LINE_COVER_SIZE, cover_h, false);
@@ -1778,8 +1800,8 @@ void list_draw(struct screen *display, struct gui_synclist *list)
                 const unsigned ground = display->get_background();
                 if (is_selected)
                     display->set_background(linedes.line_color);
-                line_round_corners(display, list_info.x + cover_x, cover_y,
-                                   LINE_COVER_SIZE, cover_h, radius);
+                line_round_corners(display, list_info.x + cover_x + left,
+                                   cover_y, cover_w, cover_h, radius);
                 display->set_background(ground);
             }
 #endif

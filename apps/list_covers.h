@@ -123,4 +123,22 @@ struct itunesdb_art;
 uint64_t list_covers_album_key(int no);
 uint32_t list_covers_source(const struct itunesdb_art *art);
 
+#ifdef HAVE_VIDEOS_MENU
+/* The covers of Videos' rows (videos_screen.c), of a file of their own
+   (video_covers.h): kept and read as albums' are, with the same calls before
+   a frame and round the wait for a button. Whether its rows have covers,
+   asked as the list of videos is read. */
+bool list_covers_videos(void);
+/* A cover by its number in that list (struct video): LIST_COVER_SIDES() of it
+   with its pixels, or LIST_COVER_NONE without it or until it is read. */
+int list_covers_video(int cover, const fb_data **pixels);
+void list_covers_video_ahead(int cover);
+/* The file was made again: those kept are the old one's. */
+void list_covers_videos_made(void);
+/* A picture w by h, a column after another as a slide's, shrunk to fit a
+   cover's square, its rows then one after another: its new sides. */
+void list_covers_shrink(const fb_data *columns, int w, int h, fb_data *out,
+                        int *out_w, int *out_h);
+#endif
+
 #endif /* _LIST_COVERS_H_ */

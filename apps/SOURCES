@@ -102,6 +102,7 @@ album_header.c
 album_copyright.c
 #ifdef HAVE_VIDEOS_MENU
 video_library.c
+video_covers.c
 videos_screen.c
 #endif
 list_covers.c

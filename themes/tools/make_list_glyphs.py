@@ -184,6 +184,7 @@ def half_dot(x, y):
 
 
 def coverage(inside, w, h):
+    """inside(x, y): whether, or how much, there is ink"""
     rows = []
     for py in range(h):
         row = []
@@ -191,8 +192,7 @@ def coverage(inside, w, h):
             hits = 0
             for sy in range(SS):
                 for sx in range(SS):
-                    if inside(px + (sx + 0.5) / SS, py + (sy + 0.5) / SS):
-                        hits += 1
+                    hits += inside(px + (sx + 0.5) / SS, py + (sy + 0.5) / SS)
             row.append(hits / (SS * SS))
         rows.append(row)
     return rows

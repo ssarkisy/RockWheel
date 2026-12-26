@@ -222,9 +222,15 @@ uint64_t itunesdb_path_hash_name(uint64_t dir_hash, const char *name);
 int itunesdb_import_tracks(bool synced, bool (*room)(void),
                            volatile int *done, volatile int *total);
 /* Whether the last import was a sync's that found no memory for the index of
-   Finder's covers though given all there was: the index is left due, for an
-   import without the sync's tables for its scan to make. */
+   Finder's covers, or for all of the list of videos, though given all there
+   was: left due, for an import without the sync's tables for its scan to
+   make. */
 bool itunesdb_covers_short(void);
+#ifdef HAVE_VIDEOS_MENU
+/* Core memory for the list of videos, got as the import's own tables are,
+   within itunesdb_import_tracks() */
+int itunesdb_import_alloc(size_t size);
+#endif
 /* Of the last itunesdb_import_tracks(): NULL when it read a sync's iTunesDB
    whole, and it lists by path the songs the last import that went through
    had, each with the tags it had as far as the tracks' digests see them
@@ -827,6 +833,17 @@ int itunesdb_scale_small_art(const struct bitmap *src, struct bitmap *bm,
    returns the size of the pixels, or -1 when it isn't made (yet). */
 int itunesdb_load_slide(const struct itunesdb_art *art, void *buf,
                         int *width, int *height);
+#ifdef HAVE_VIDEOS_MENU
+/* Reads the picture of a video's cover from Finder's frame into room, of
+   ITUNESDB_VIDEO_ROOM bytes: its first pixel, its rows f->pitch apart; NULL if
+   it can't be read or isn't a picture. The room is the largest frame's of any
+   iPod's (video_formats[]), read by whole sectors. */
+struct video_frame;
+#define ITUNESDB_VIDEO_ROOM (200 * 200 * 2 + 2 * 4096)
+const void *itunesdb_video_picture(const struct video_frame *f,
+                                   unsigned char *room);
+#endif
+
 /* Closes the slides file, which itunesdb_load_slide() keeps open: as Cover
    Flow ends, and before the disk goes to USB. */
 void itunesdb_slides_done(void);

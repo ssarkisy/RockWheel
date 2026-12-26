@@ -23,6 +23,7 @@
 #include "kernel.h"
 #include "action.h"
 #include "lang.h"
+#include "list_covers.h"
 #include "menu.h"
 #include "misc.h"
 #include "plugin.h"
@@ -69,6 +70,7 @@ static struct
     char *rest;         /* the buffer after the list */
     size_t rest_size;
     unsigned gen;       /* its plugin_buffer_gen() */
+    bool covers;        /* Covers in Lists has theirs */
 } vs;
 
 /* A page function's results besides the screens to go to */
@@ -106,6 +108,9 @@ static bool load(void)
         return false;
     vs.rest = at + used;
     vs.rest_size = size - used;
+    /* the covers' memory, if the setting was turned on while music played */
+    list_covers_apply();
+    vs.covers = list_covers_videos();
     return true;
 }
 
@@ -215,6 +220,16 @@ static const char *episodes_text(int row, char *buf, size_t size)
     return buf;
 }
 
+/* "2 videos" under an artist, whose rows have a second line beside a cover */
+static const char *videos_text(int row, char *buf, size_t size)
+{
+    const int count = vs.rows[row].count;
+    snprintf(buf, size, plural_str(count, LANG_ARTIST_VIDEOS_ONE,
+                                   LANG_ARTIST_VIDEOS_FEW,
+                                   LANG_ARTIST_VIDEOS_MANY), count);
+    return buf;
+}
+
 /* An episode's date and a video's length, as Podcasts has an episode's: "9
    Nov · 22 min"; in All an artist before the length */
 static const char *video_line(const struct video *v, char *buf, size_t size)
@@ -240,9 +255,57 @@ static const char *row_subline(int row, void *data, char *buf, size_t size)
     (void)data;
     if (row < 0 || row >= vs.count)
         return NULL;
-    return page_shown()->type == PAGE_VIDEOS
-           ? video_line(row_video(row), buf, size)
-           : episodes_text(row, buf, size);
+    if (page_shown()->type == PAGE_VIDEOS)
+        return video_line(row_video(row), buf, size);
+    return row_video(row)->kind == VIDEO_MUSIC_VIDEO
+           ? videos_text(row, buf, size) : episodes_text(row, buf, size);
+}
+
+/* The rows with a cover at their left: all but the kinds and a show's episodes,
+   as Podcasts' episodes have none. */
+static bool page_covers(void)
+{
+    const struct page *page = page_shown();
+    const int kind = vs.list.videos[page->of.first].kind;
+    return vs.covers && page->type != PAGE_KINDS
+           && (page->type != PAGE_VIDEOS || kind == VIDEO_MOVIE
+               || kind == VIDEO_MUSIC_VIDEO);
+}
+
+/* A row's cover, its first video's that has one: 0 for none. */
+static int row_cover_number(int row)
+{
+    if (row < 0 || row >= vs.count || row_is_all(row))
+        return 0;
+    const struct run *r = &vs.rows[row];
+    int i = r->first;
+    while (i < r->first + r->count - 1 && !vs.list.videos[i].cover)
+        i++;
+    return vs.list.videos[i].cover;
+}
+
+static int row_cover(int row, void *data, const fb_data **pixels)
+{
+    (void)data;
+    if (row < 0 || row >= vs.count || row_is_all(row))
+        return LIST_COVER_NONE;
+    const int cover = list_covers_video(row_cover_number(row), pixels);
+    return cover != LIST_COVER_NONE ? cover
+           : row_video(row)->kind == VIDEO_PODCAST ? LIST_COVER_NOTE
+           : LIST_COVER_FILM;
+}
+
+/* The rows' covers are read, then those of a screen each way. */
+static void before_draw(struct gui_synclist *list)
+{
+    const int first = list->start_item[SCREEN_MAIN];
+    const int shown = list_get_nb_lines(list, SCREEN_MAIN);
+    list_covers_frame();
+    list_covers_draw_soon(list);
+    for (int i = 0; i < shown; i++)
+        list_covers_video_ahead(row_cover_number(first + shown + i));
+    for (int i = 1; i <= shown; i++)
+        list_covers_video_ahead(row_cover_number(first - i));
 }
 
 static bool row_has_children(int row, void *data)
@@ -346,7 +409,16 @@ static int page_screen(void)
     gui_synclist_set_title(&list, page_title(title, sizeof(title)), Icon_NOICON);
     gui_synclist_set_icon_callback(&list, NULL);
     gui_synclist_set_has_children_callback(&list, row_has_children);
-    if (page->type == PAGE_VIDEOS || page->type == PAGE_SEASONS
+    const bool covers = page_covers();
+    if (covers)
+    {
+        gui_synclist_set_cover_callback(&list, row_cover);
+        gui_synclist_set_before_draw(&list, before_draw);
+        list_covers_opened();
+    }
+    else
+        list_covers_cancel();
+    if (covers || page->type == PAGE_VIDEOS || page->type == PAGE_SEASONS
         || (page->type == PAGE_GROUPS
             && row_video(0)->kind != VIDEO_MUSIC_VIDEO))
         gui_synclist_set_subline_callback(&list, row_subline);
@@ -360,7 +432,9 @@ static int page_screen(void)
         if (redraw)
             gui_synclist_draw(&list);
         redraw = false;
-        const int timeout = list_do_action_timeout(&list, HZ / 2);
+        int timeout = list_do_action_timeout(&list, HZ / 2);
+        if (covers)
+            timeout = list_covers_timeout(timeout);
         keyclick_set_callback(gui_synclist_keyclick_callback, &list);
         int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, timeout);
         const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
@@ -379,6 +453,10 @@ static int page_screen(void)
                 ret = V_AGAIN;
             break;
         }
+        if (covers && action != ACTION_NONE)
+            list_covers_input();
+        if (covers && list_covers_poll())
+            redraw = true;
         /* Play on a video plays it, as a stock iPod's. */
         if (action == ACTION_LIST_PLAYPAUSE && !remote
             && page->type == PAGE_VIDEOS)

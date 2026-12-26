@@ -99,6 +99,7 @@
 #include "history_screen.h"
 #ifdef HAVE_VIDEOS_MENU
 #include "videos_screen.h"
+#include "video_covers.h"
 #endif
 #include "smart_mix.h"
 #include "album_years.h"
@@ -2730,6 +2731,22 @@ static void library_rows_slideshow_progress(int done, int total)
     library_update_part(STAGE_ROW_COVERS, ROWS_ARTISTS, 100, done, total);
 }
 
+#ifdef HAVE_VIDEOS_MENU
+/* Videos' covers come first, in the albums' covers' first look over them, or
+   have the bar to themselves. */
+enum { ROWS_VIDEOS = 20 };
+
+static void library_rows_videos_progress(int done, int total)
+{
+    library_update_part(STAGE_ROW_COVERS, 0, ROWS_VIDEOS, done, total);
+}
+
+static void library_videos_progress(int done, int total)
+{
+    library_update_forward(STAGE_ROW_COVERS, done, total);
+}
+#endif
+
 #endif
 
 void library_update_songs_progress(int done, int total)
@@ -3597,6 +3614,12 @@ static bool library_update_screen(const char *words)
     const bool list_old = false;
     const bool row_covers_stale = false;
 #endif
+#ifdef HAVE_VIDEOS_MENU
+    /* Videos' covers, by their own list: without the database too */
+    const bool videos_stale = phase == TAGCACHE_IMPORT_NONE && video_covers_stale();
+#else
+    const bool videos_stale = false;
+#endif
     /* The stages to come, for a count first drawn after the import. The albums'
        years, made first, may make the lists' covers, Songs and Search's letters
        stale; so may Cover Flow's plugin the lists' covers
@@ -3607,14 +3630,14 @@ static bool library_update_screen(const char *words)
         | (plugin_due
            ? STAGE_BIT(STAGE_ALBUMS) | STAGE_BIT(STAGE_SONG_COVERS) : 0)
         | (years_due ? STAGE_BIT(STAGE_YEARS) : 0)
-        | (row_covers_stale || years_due || plugin_due
+        | (row_covers_stale || years_due || plugin_due || videos_stale
            ? STAGE_BIT(STAGE_ROW_COVERS) : 0)
         | (imported || years_due
            || (phase == TAGCACHE_IMPORT_NONE && tagtree_songs_stale())
            ? STAGE_BIT(STAGE_SONGS) : 0)
         | (letters_stale || years_due ? STAGE_BIT(STAGE_LETTERS) : 0);
-    if ((plugin_due || row_covers_stale || photos_changed || letters_stale)
-        && !shown && !held_event)
+    if ((plugin_due || row_covers_stale || photos_changed || letters_stale
+         || videos_stale) && !shown && !held_event)
     {
         FOR_NB_SCREENS(i)
             viewportmanager_theme_enable(i, false, NULL);
@@ -3701,6 +3724,18 @@ static bool library_update_screen(const char *words)
             }
         }
     }
+#ifdef HAVE_VIDEOS_MENU
+    if (videos_stale && !held_event && !no_space)
+    {
+        library_update_count(UPDATE_COUNT_NONE, 0, 0);
+        stage_show(STAGE_ROW_COVERS, 0);
+        step_begin();
+        video_covers_make(row_covers_stale || years_due || plugin_due
+                          ? library_rows_videos_progress
+                          : library_videos_progress, library_playlists_go_on);
+        step_end(STEP_ROW_COVERS);
+    }
+#endif
 #ifdef ITUNESDB_HAVE_ART
     /* Those covers, made after the albums' years they are ordered by, and
        after Cover Flow's plugin above, which may have remade some. */

@@ -49,15 +49,32 @@ struct video_source
     unsigned season, episode;
 };
 
+/* Where Finder's frame of a video's cover is, and the picture in it: w by h
+   pixels from column x of row y, rows pitch pixels apart */
+struct video_frame
+{
+    uint32_t image;         /* ArtworkDB's image */
+    uint32_t source;        /* the size of the picture it was made from */
+    uint32_t stamp;         /* of the frame's file */
+    uint32_t offset;        /* in F<format>_<file>.ithmb */
+    uint16_t format;
+    uint8_t file;           /* from 1 */
+    uint8_t pitch, x, y, w, h;
+};
+
 /* The import's: begun, given each video read, and ended with the stamp of the
    iTunesDB read. Loaded, those given are its list, also if they aren't all of
-   its videos (whole); else the file before stays. */
+   its videos (whole); else the file before stays. False if there was no
+   memory for all. */
 void video_library_begin(void);
 void video_library_add(const struct video_source *v);
-void video_library_end(bool loaded, bool whole, uint32_t db_size,
+/* The cover of a video given, by its path's hash */
+void video_library_cover(uint64_t hash, const struct video_frame *frame);
+bool video_library_end(bool loaded, bool whole, uint32_t db_size,
                        uint32_t db_mtime);
 
-/* Whether the list is of this iTunesDB; true with no iTunesDB. */
+/* Whether the list is of this iTunesDB and needs no other import; true with no
+   iTunesDB. */
 bool video_library_ready(void);
 /* How many it has, as last looked at: 0 without one of this iTunesDB. No disk
    read. */
@@ -71,6 +88,14 @@ bool video_library_has(uint64_t hash);
 bool video_library_songs_left(void);
 void video_library_songs_out(void);
 
+/* The covers the lists show, in their order: each movie's and music video's,
+   and the first of a show's season and of a podcast. How many, as last looked
+   at, with their frames' hash; -1 without a list of this iTunesDB. No disk
+   read. */
+int video_library_covers(uint32_t *hash);
+/* Reads the frames of all of them. */
+bool video_library_frames(struct video_frame *frames, int count);
+
 /* The list in memory. Texts are offsets for video_text(). Sorted by kind,
    then as listed: by group and title, a show's by season and episode, a
    podcast's the newest first. */
@@ -81,7 +106,8 @@ struct video
     uint32_t date;
     uint16_t season, episode;
     uint8_t kind;           /* enum video_kind */
-    uint8_t unused[3];
+    uint8_t unused;
+    uint16_t cover;         /* from 1, 0 for none (video_library_covers()) */
 };
 
 struct video_list

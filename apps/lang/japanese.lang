@@ -28899,3 +28899,54 @@
     ipod6g: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_ONE
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d video"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d 本のビデオ"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_FEW
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d 本のビデオ"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_ARTIST_VIDEOS_MANY
+  desc: in Videos > Music Videos, under an artist's name with covers in the rows: how many videos are theirs, in lowercase as a count in running text; %d is the videos: the rest
+  user: core
+  <source>
+    *: none
+    videos_menu: "%d videos"
+  </source>
+  <dest>
+    *: none
+    videos_menu: "%d 本のビデオ"
+  </dest>
+  <voice>
+    *: none
+    videos_menu: ""
+  </voice>
+</phrase>

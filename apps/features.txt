@@ -334,6 +334,10 @@ utf8proc
 videoout
 #endif
 
+#if defined(HAVE_VIDEOS_MENU)
+videos_menu
+#endif
+
 /* the covers a computer prepares for Updating Library to take, version 1 of
    their file (apps/covers_table.h): the installer writes it only for a
    firmware that lists this */

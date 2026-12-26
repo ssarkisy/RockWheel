@@ -17626,9 +17626,10 @@ static void tagcache_thread(void)
                                 "for its commit, put off for memory or cancelled"
                                 : "though its commit was not put off");
 #ifdef ITUNESDB_HAVE_ART
-                /* The index of Finder's covers the import found no memory for:
-                   made now that the scan has let go of the import's tables,
-                   before the fingerprint, which sums the files it writes. */
+                /* The index of Finder's covers, or the list of videos, the
+                   import found no memory for: made now that the scan has let go
+                   of the import's tables, before the fingerprint, which sums
+                   the files it writes. */
                 if (itunesdb_covers_short())
                 {
                     if (!check_event_queue())

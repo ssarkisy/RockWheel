@@ -53,6 +53,9 @@
 #include "smart_mix.h"
 #include "gui/cover_caution.h"
 #include "gui/skin_engine/menu_slideshow.h"
+#ifdef HAVE_VIDEOS_MENU
+#include "video_covers.h"
+#endif
 
 #ifdef ITUNESDB_HAVE_ART
 
@@ -67,6 +70,19 @@
    a cover whose picture isn't shown. */
 #define REASON_SLOT 0xfff0
 #define REASON_MOST 3
+/* A slot among those kept, asked for and read. Videos' covers have slots of
+   their own file (video_covers.h), counted from VIDEO_SLOT, past any album's
+   and any read's reach of one. */
+#ifdef HAVE_VIDEOS_MENU
+typedef int32_t slot_num;
+#define VIDEO_SLOT  0x20000
+#define IS_VIDEO(slot) ((slot) >= VIDEO_SLOT)
+_Static_assert(sizeof(struct video_cover) == SLOT_SIZE,
+               "a video's cover is read as an album's");
+#else
+typedef int16_t slot_num;
+#define IS_VIDEO(slot) false
+#endif
 
 /* The file: its header, an entry for each album of the table of years by
    number, then from a slot boundary the covers, one a slot, of the albums
@@ -165,7 +181,10 @@ struct collage_made {
    are those checked, or on the reader's as the wheel rests. */
 struct covers {
     fb_data pixels[KEPT][SIDE * SIDE];
-    int16_t slot[KEPT];         /* file slot in each place, -1 for none */
+    slot_num slot[KEPT];        /* file slot in each place, -1 for none */
+#ifdef HAVE_VIDEOS_MENU
+    uint8_t sides[KEPT][2];     /* of a video's, w and h */
+#endif
     uint32_t shown[KEPT];       /* the frame it was last drawn or read in */
     unsigned char stage[READ_COVERS * SLOT_SIZE + READ_ALIGN];
     /* The UI's, so that it reads while the reader waits on the disk with
@@ -227,10 +246,10 @@ static uint32_t frame;
 /* Slots the last frame lacked and those of the rows next to it, asked for
    once it is drawn and the wheel rests; the reader reads to_read from
    to_read_next on, each part in the file's order. */
-static int16_t lacking[WANTED_MAX], ahead[WANTED_MAX];
+static slot_num lacking[WANTED_MAX], ahead[WANTED_MAX];
 static int lacking_count, ahead_count;
 static bool asked;
-static int16_t to_read[2 * WANTED_MAX];
+static slot_num to_read[2 * WANTED_MAX];
 static volatile int to_read_count, to_read_next;
 /* When a list with covers last took a button, wheel steps included. */
 static long last_input;
@@ -713,7 +732,8 @@ static void fill(int place, int slot)
             *link = covers->next[place];
     }
     covers->slot[place] = slot;
-    /* A slot past 32767 wraps below 0, which leaves the place empty. */
+    /* Of 16 bits, a slot past 32767 wraps below 0, which leaves the place
+       empty. */
     if (covers->slot[place] >= 0)
     {
         int16_t *first = &covers->first[slot & (KEPT_LISTS - 1)];
@@ -725,8 +745,22 @@ static void fill(int place, int slot)
     touch(place);
 }
 
+/* Gives a place a slot's cover, as the file has it. */
+static void fill_from_file(int place, int slot, const unsigned char *data)
+{
+    memcpy(covers->pixels[place], data, COVER_BYTES);
+#ifdef HAVE_VIDEOS_MENU
+    const struct video_cover *const video = (const struct video_cover *)data;
+    /* A damaged file's sides could reach past the pixels. */
+    const bool fits = video->w <= SIDE && video->h > 0 && video->h <= SIDE;
+    covers->sides[place][0] = fits ? video->w : 0;
+    covers->sides[place][1] = video->h;
+#endif
+    fill(place, slot);
+}
+
 /* Adds a slot to a list once, while there is room. */
-static void want(int16_t *list, int *count, int slot)
+static void want(slot_num *list, int *count, int slot)
 {
     for (int i = 0; i < *count; i++)
     {
@@ -923,6 +957,46 @@ int list_covers_collage(const int *albums, int n, const fb_data **pixels)
     return LIST_COVER_PIXELS;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+/* Of the videos' file, as list_covers_videos() found it */
+static int video_count = -1;
+
+bool list_covers_videos(void)
+{
+    video_count = list_covers_wanted() && covers ? video_covers_count() : -1;
+    return video_count >= 0;
+}
+
+int list_covers_video(int cover, const fb_data **pixels)
+{
+    if (!covers || cover < 1 || cover > video_count)
+        return LIST_COVER_NONE;
+    const int slot = VIDEO_SLOT + cover - 1;
+    const int place = kept_place(slot);
+    if (place < 0)
+    {
+        want(lacking, &lacking_count, slot);
+        return LIST_COVER_NONE;
+    }
+    touch(place);
+    *pixels = covers->pixels[place];
+    const uint8_t *const sides = covers->sides[place];
+    return sides[0] ? LIST_COVER_SIDES(sides[0], sides[1]) : LIST_COVER_NONE;
+}
+
+void list_covers_video_ahead(int cover)
+{
+    if (covers && cover >= 1 && cover <= video_count
+        && kept_place(VIDEO_SLOT + cover - 1) < 0)
+        want(ahead, &ahead_count, VIDEO_SLOT + cover - 1);
+}
+
+void list_covers_videos_made(void)
+{
+    forget();
+}
+#endif
+
 void list_covers_ahead(int no)
 {
     const int slot = slot_of(no);
@@ -941,7 +1015,7 @@ void list_covers_frame(void)
 
 static int cmp_slot(const void *a, const void *b)
 {
-    return *(const int16_t *)a - *(const int16_t *)b;
+    return *(const slot_num *)a - *(const slot_num *)b;
 }
 
 #if FLASH_WAKES
@@ -1146,14 +1220,15 @@ static bool read_by_name(off_t pos, ssize_t size, unsigned char *stage)
    file's sectors with a good map, made again first if the files changed,
    from a disk that is on, as one coming on would hold the UI as long. Flash
    asleep is woken meanwhile for the next frame; a hard disk is left to the
-   reader. The simulator reads by name, which costs it nothing. */
-static bool reads_now(void)
+   reader. The simulator reads by name, which costs it nothing, and videos'
+   covers are read so everywhere, as their few rows are soon all kept. */
+static bool reads_now(bool video)
 {
 #if defined(HAVE_FILE_MAP)
     /* No map checked, or a read by it failed with the files as they are: the
        reader reads by name. */
-    const bool stale = !file_map_current(&covers->map);
-    if (map_checked <= 0 || (covers->map.runs <= 0 && !stale))
+    const bool stale = !video && !file_map_current(&covers->map);
+    if (!video && (map_checked <= 0 || (covers->map.runs <= 0 && !stale)))
         return false;
     if (!disk_on())
     {
@@ -1164,16 +1239,24 @@ static bool reads_now(void)
     }
     if (stale)
         map_current_now();
-    return covers->map.runs > 0 && file_map_current(&covers->map);
+    return video || (covers->map.runs > 0 && file_map_current(&covers->map));
 #elif defined(SIMULATOR)
+    (void)video;
     return true;
 #else
+    (void)video;
     return false;
 #endif
 }
 
-static bool read_now(off_t pos, ssize_t size, unsigned char *stage)
+static bool read_now(int first, int n, unsigned char *stage)
 {
+#ifdef HAVE_VIDEOS_MENU
+    if (IS_VIDEO(first))
+        return video_covers_read(first - VIDEO_SLOT, n, stage);
+#endif
+    const off_t pos = index_data + (off_t)first * SLOT_SIZE;
+    const ssize_t size = n * SLOT_SIZE;
 #if defined(HAVE_FILE_MAP)
     const int rc = file_read_mapped(&covers->map, covers->runs, pos, size, stage);
     if (rc == 0)
@@ -1204,12 +1287,12 @@ void list_covers_draw_soon(struct gui_synclist *list)
         list->callback_get_cover(pinned >= 0 ? pinned : row, list->data, &pixels);
     }
     rows_counted = false;
-    int16_t now[WANTED_MAX];
+    slot_num now[WANTED_MAX];
     const int count = lacking_count;
     memcpy(now, lacking, count * sizeof(*now));
     /* The frame counts again what still lacks as it draws. */
     lacking_count = 0;
-    if (count == 0 || !reads_now())
+    if (count == 0 || !reads_now(IS_VIDEO(now[0])))
         return;
 
     /* In the file's order, so that neighbours share a read. Unyielding, a
@@ -1228,8 +1311,7 @@ void list_covers_draw_soon(struct gui_synclist *list)
         while (k + n < count && now[k + n] - first < READ_NOW_COVERS)
             n++;
         const int last = now[k + n - 1];
-        if (!read_now(index_data + (off_t)first * SLOT_SIZE,
-                      (last - first + 1) * SLOT_SIZE, stage))
+        if (!read_now(first, last - first + 1, stage))
             break;
         for (int i = k; i < k + n; i++)
         {
@@ -1239,9 +1321,7 @@ void list_covers_draw_soon(struct gui_synclist *list)
             const int place = place_to_fill();
             if (place < 0)
                 break;
-            memcpy(covers->pixels[place], stage + (now[i] - first) * SLOT_SIZE,
-                   COVER_BYTES);
-            fill(place, now[i]);
+            fill_from_file(place, now[i], stage + (now[i] - first) * SLOT_SIZE);
         }
     }
 #if READS_SPIN
@@ -1281,7 +1361,7 @@ void list_covers_read(void)
         list_covers_cancel();
         return;
     }
-    int16_t batch[READ_COVERS] = { 0 };
+    slot_num batch[READ_COVERS] = { 0 };
     int n = 0, first = -1, last = -1;
     while (to_read_next < to_read_count && n < READ_COVERS)
     {
@@ -1313,13 +1393,17 @@ void list_covers_read(void)
     ata_dma_yield_always(true);
 #endif
     bool ok = false;
+#ifdef HAVE_VIDEOS_MENU
+    if (IS_VIDEO(first))
+        ok = video_covers_read(first - VIDEO_SLOT, last - first + 1, stage);
+#endif
 #ifdef HAVE_FILE_MAP
     reader_mapping = true;
     /* Mapped again if the files changed since; a turning wheel returned
        above. */
-    if (!file_map_current(&covers->map))
+    if (!IS_VIDEO(first) && !file_map_current(&covers->map))
         map_again();
-    if (covers->map.runs > 0)
+    if (!IS_VIDEO(first) && covers->map.runs > 0)
     {
         ok = !file_read_mapped(&covers->map, covers->runs, pos, size, stage);
         /* The files changed meanwhile, or it failed: by name until they
@@ -1329,7 +1413,7 @@ void list_covers_read(void)
     }
     reader_mapping = false;
 #endif
-    if (!ok && !wheel_turning())
+    if (!ok && !IS_VIDEO(first) && !wheel_turning())
         ok = read_by_name(pos, size, stage);
 #if READ_YIELDS
     ata_dma_yield_always(false);
@@ -1344,8 +1428,7 @@ void list_covers_read(void)
         const int place = place_to_fill();
         if (place < 0)
             break;
-        memcpy(covers->pixels[place], stage + (slot - first) * SLOT_SIZE, COVER_BYTES);
-        fill(place, slot);
+        fill_from_file(place, slot, stage + (slot - first) * SLOT_SIZE);
         came = true;
     }
     /* The UI's turn before the next read, as in Cover Flow's loader. */
@@ -1466,7 +1549,8 @@ static void centre(fb_data *pixels, int w, int h)
    into a cover by rows: each pixel the mean of the slide's pixels it covers,
    in 65536ths since the CPU has no divide. */
 #define BOX_MAX 64
-static void shrink_slide(const fb_data *slide, int w, int h, fb_data *out)
+static void shrink(const fb_data *slide, int w, int h, fb_data *out,
+                   int *out_w, int *out_h)
 {
     static uint32_t recip[BOX_MAX + 1];
     if (!recip[1])
@@ -1504,9 +1588,25 @@ static void shrink_slide(const fb_data *slide, int w, int h, fb_data *out)
                                           | ((b * k + 0x8000) >> 16));
         }
     }
+    *out_w = ow;
+    *out_h = oh;
+}
+
+static void shrink_slide(const fb_data *slide, int w, int h, fb_data *out)
+{
+    int ow, oh;
+    shrink(slide, w, h, out, &ow, &oh);
     if (ow < SIDE || oh < SIDE)
         centre(out, ow, oh);
 }
+
+#ifdef HAVE_VIDEOS_MENU
+void list_covers_shrink(const fb_data *columns, int w, int h, fb_data *out,
+                        int *out_w, int *out_h)
+{
+    shrink(columns, w, h, out, out_w, out_h);
+}
+#endif
 
 /* Makes a cover into out from its slide, or from its frame without one. */
 static bool make_cover(const struct itunesdb_art *art, fb_data *out,

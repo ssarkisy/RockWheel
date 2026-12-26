@@ -398,7 +398,22 @@ enum list_cover { LIST_COVER_NONE, LIST_COVER_NOTE, LIST_COVER_PIXELS,
                   /* its picture isn't shown: the "?" (cover_caution.h) */
                   LIST_COVER_UNSUPPORTED,
                   /* a folder of Playlists: its mark on the tile */
-                  LIST_COVER_FOLDER };
+                  LIST_COVER_FOLDER,
+#ifdef HAVE_VIDEOS_MENU
+                  /* a video without a cover: the film */
+                  LIST_COVER_FILM,
+                  /* a video's, which needn't be square: LIST_COVER_SIDES()
+                     of it, its rows one after another in the pixels, shown
+                     in the middle of the square with the row beside it */
+                  LIST_COVER_FITTED,
+#endif
+};
+#ifdef HAVE_VIDEOS_MENU
+#define LIST_COVER_SIDES(w, h) (LIST_COVER_FITTED | (w) << 8 | (h) << 16)
+#define LIST_COVER_KIND(cover) ((cover) & 0xff)
+#define LIST_COVER_W(cover)    ((cover) >> 8 & 0xff)
+#define LIST_COVER_H(cover)    ((cover) >> 16 & 0xff)
+#endif
 extern void gui_synclist_set_cover_callback(struct gui_synclist * lists,
         int (*get_cover)(int item, void *data, const fb_data **pixels));
 /* the height of a row of two lines in a list in font; and the font of their

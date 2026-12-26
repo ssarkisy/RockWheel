@@ -59,6 +59,11 @@
 #include "lcd.h"
 #include "metadata.h"
 #include "fixedpoint.h"
+/* The tests are built as the iPod Video by default, which may have no list of
+   videos. */
+#ifndef HAVE_VIDEOS_MENU
+#define HAVE_VIDEOS_MENU
+#endif
 #include "itunesdb.h"
 #include "synced_covers.h"
 #include "health_log.h"
@@ -90,17 +95,14 @@ static struct {
 } short_mem;
 static int short_core_alloc(size_t size);
 #define core_alloc(size) short_core_alloc(size)
-/* video_library.c's core_alloc() refused, and its list not written whole, as
-   with the disk full, though a file of the header alone is */
+/* video_library.c's memory refused, but for its first allocs, and its list
+   not written whole, as with the disk full, though a file of the header alone
+   is */
 static struct {
     bool no_memory, no_room;
+    int allocs;
 } videos_fail;
 
-/* The list of videos is the classic's alone, and the tests are built as the
-   iPod Video. */
-#ifndef HAVE_VIDEOS_MENU
-#define HAVE_VIDEOS_MENU
-#endif
 /* The iPod's file offsets have 32 bits (firmware/libc/include/sys/types.h),
    so itunesdb.c's own arithmetic on them wraps as it does there, and a length
    that leads back to an earlier record does so here too. The headers above
@@ -108,14 +110,16 @@ static struct {
 #define off_t int32_t
 #include "itunesdb.c"
 #undef core_alloc
-#define core_alloc(size) (videos_fail.no_memory ? -1 : core_alloc(size))
+#define itunesdb_import_alloc(size) \
+    (videos_fail.no_memory && videos_fail.allocs-- <= 0 \
+     ? -1 : itunesdb_import_alloc(size))
 #define fw_close(w, ok) fw_close(w, (ok) && !videos_fail.no_room)
 #define cmp_hash cmp_video_hash /* itunesdb.c has its own */
 #include "video_library.c"
 #undef cmp_hash
 #undef fw_close
+#undef itunesdb_import_alloc
 #undef off_t
-#undef core_alloc
 
 /* metadata.c's, by the names the list asks about */
 unsigned int probe_file_format(const char *filename)
@@ -179,6 +183,7 @@ static const char *const outcome_names[] = {
 /* the "notes" lines, and the most text one has */
 #define WANT_NOTES 4
 #define NOTES_TEXT 1024
+#define WANT_COVERS 16
 /* a "meta" line's fields: the path, title, artist, album, album artist,
    year, plays and rating */
 #define META_FIELDS 8
@@ -209,6 +214,10 @@ static struct {
     int nrecord, nnorecord;
     char digest[WANT_PATHS][MAX_PATH];
     int digest_known[WANT_PATHS], ndigest;
+    struct {
+        int video, format, offset, x, y, w, h, reads;
+    } video_covers[WANT_COVERS];
+    int nvideo_covers;
     int known;          /* the outcome of a failure left as it is, or 0 */
     char why[512];
 } want;
@@ -297,6 +306,15 @@ static void read_expect(const char *dir)
                 *known++ = '\0';
             want.digest_known[want.ndigest] = known ? atoi(known) : -1;
             snprintf(want.digest[want.ndigest++], MAX_PATH, "%s", arg);
+        }
+        else if (!strcmp(line, "video-cover")
+                 && want.nvideo_covers < WANT_COVERS)
+        {
+            typeof(want.video_covers[0]) *c =
+                &want.video_covers[want.nvideo_covers++];
+            if (sscanf(arg, "%d %d %d %d %d %d %d %d", &c->video, &c->format,
+                       &c->offset, &c->x, &c->y, &c->w, &c->h, &c->reads) != 8)
+                exit(2);
         }
         else if (!strcmp(line, "meta") && want.nmeta < WANT_META)
         {
@@ -715,24 +733,181 @@ static void check_videos(void)
         CHECK_EQ(videos_listed(), 3);
     }
 
-    /* With no memory for it or no room on the disk it is ready with none, and
-       not whole: the import after it can't go by it. */
+    /* With no memory for it or no room on the disk it is there with none, and
+       not whole: the import after it can't go by it. For the memory it is made
+       once more, at the next boot, and at once after a sync's import that was
+       given all there was. */
     h.db_mtime++;
     CHECK(whole_file_write(STATE_FILE, &h, sizeof(h)));
     for (int i = 0; i < 2; i++)
     {
         videos_fail.no_memory = i == 0;
         videos_fail.no_room = i == 1;
-        CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 7);
-        CHECK(video_library_ready());
-        CHECK_EQ(videos_listed(), 0);
-        CHECK(!video_library_songs_left());
+        for (int again = 0; again < 3; again++)
+        {
+            CHECK_EQ(itunesdb_import_tracks(true, again == 2 ? give_room : NULL,
+                                            &done, &total), 7);
+            CHECK_EQ(video_library_ready(), i == 1 || again > 0);
+            CHECK_EQ(itunesdb_covers_short(), i == 0 && again == 2);
+            CHECK_EQ(videos_listed(), 0);
+            CHECK(!video_library_songs_left());
+        }
         videos_fail.no_memory = videos_fail.no_room = false;
         itunesdb_import_tracks(true, NULL, &done, &total);
         CHECK_EQ(videos_listed(), 3);
         CHECK(video_library_songs_left());
         video_library_songs_out();
     }
+}
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+/* synced_covers.c's, of the folder set aside as a case has it */
+static bool aside_there(void)
+{
+    return file_exists(ASIDE_ARTWORKDB);
+}
+
+bool synced_covers_aside(void)
+{
+    return aside_there();
+}
+
+void synced_covers_aside_unused(void)
+{
+    remove(ASIDE_ARTWORKDB);
+}
+#endif
+
+/* Whether the frame's picture reads, whole: all of its pixels, and none of
+   the padding round them. */
+static bool cover_reads(const struct video_frame *f)
+{
+    static unsigned char room[ITUNESDB_VIDEO_ROOM]
+        __attribute__((aligned(64)));
+    const fb_data *const p = itunesdb_video_picture(f, room);
+    for (int y = 0; p && y < f->h; y++)
+    {
+        for (int x = 0; x < f->w; x++)
+            CHECK_EQ(p[y * f->pitch + x], 0x3000 + ((f->y + y) >> 3));
+    }
+    return p;
+}
+
+/* The covers of the videos listed, against "video-cover"'s; returns their
+   frames' hash. */
+static uint32_t video_covers_as_wanted(void)
+{
+    static uint32_t buf[4096];
+    static struct video_frame frames[WANT_COVERS];
+    struct video_list list;
+    uint32_t hash = 0;
+    const int count = video_library_covers(&hash);
+    CHECK(count >= 0 && count <= WANT_COVERS);
+    CHECK(count == 0 || video_library_frames(frames, count));
+    video_library_load(&list, buf, sizeof(buf));
+    int found = 0, k = 0;
+    for (int i = 0; i < list.count; i++)
+    {
+        while (k < want.nvideo_covers && want.video_covers[k].video <= i)
+            k++;
+        const typeof(want.video_covers[0]) *c = &want.video_covers[k];
+        bool has = k < want.nvideo_covers && c->video == i + 1;
+        bool taken = false;
+        for (size_t n = 0; has && n < ARRAYLEN(video_formats); n++)
+            taken |= video_formats[n].format == c->format;
+        has = has && taken;
+        CHECK_EQ(list.videos[i].cover, has ? found + 1 : 0);
+        if (!has || found >= count)
+            continue;
+        const struct video_frame *f = &frames[found++];
+        CHECK_EQ(f->format, c->format);
+        CHECK_EQ(f->offset, c->offset);
+        CHECK_EQ(f->x, c->x);
+        CHECK_EQ(f->y, c->y);
+        CHECK_EQ(f->w, c->w);
+        CHECK_EQ(f->h, c->h);
+        CHECK_EQ(cover_reads(f), c->reads);
+    }
+    CHECK_EQ(found, count);
+    return hash;
+}
+
+/* By the imports after: the same covers have the same hash, those of files
+   written anew another, and a list of the version before, which has none, is
+   made again. */
+static void check_video_covers(void)
+{
+    volatile int done = 0, total = 0;
+    const uint32_t hash = video_covers_as_wanted();
+    const bool any = video_library_covers(&(uint32_t){ 0 }) > 0;
+    itunesdb_import_tracks(true, NULL, &done, &total);
+    CHECK_EQ(video_covers_as_wanted(), hash);
+    video_library_songs_out();
+
+    const uint32_t version = 1;
+    int fd = open(VIDEOS_FILE, O_RDWR);
+    CHECK(fd >= 0 && lseek(fd, sizeof(uint32_t), SEEK_SET) > 0
+          && write(fd, &version, sizeof(version)) == sizeof(version));
+    close(fd);
+    CHECK(!video_library_ready());
+    CHECK_EQ(video_library_covers(&(uint32_t){ 0 }), -1);
+    CHECK_EQ(videos_listed(), 0);
+    CHECK(!video_library_songs_left());
+    itunesdb_import_tracks(true, NULL, &done, &total);
+    CHECK(video_library_ready());
+    CHECK_EQ(video_covers_as_wanted(), hash);
+
+    /* No memory for a part of it, its covers' the last: it lacks only those,
+       until it is made again. */
+    bool whole = !any;
+    for (int allocs = 0; allocs < 12 && !whole; allocs++)
+    {
+        videos_fail.no_memory = true;
+        videos_fail.allocs = allocs;
+        itunesdb_import_tracks(true, NULL, &done, &total);
+        whole = videos_fail.allocs >= 0;
+        videos_fail.no_memory = false;
+        videos_fail.allocs = 0;
+        CHECK_EQ(video_library_ready(), whole || allocs > 0);
+        const int listed = videos_listed(), covers =
+            video_library_covers(&(uint32_t){ 0 });
+        CHECK_EQ(listed > 0, allocs >= 3);
+        CHECK(covers == 0 || whole);
+    }
+    CHECK(whole);
+    itunesdb_import_tracks(true, NULL, &done, &total);
+    CHECK_EQ(video_covers_as_wanted(), hash);
+
+    const bool aside = file_exists(SYNCED_COVERS_ASIDE_DIR "/F1029_1.ithmb");
+    for (size_t n = 0; n < ARRAYLEN(video_formats); n++)
+    {
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "%s/F%d_1.ithmb",
+                 aside ? SYNCED_COVERS_ASIDE_DIR : ARTWORK_DIR,
+                 video_formats[n].format);
+        fd = open(path, O_WRONLY | O_APPEND);
+        if (fd >= 0)
+        {
+            CHECK_EQ(write(fd, "more", 4), 4);
+            close(fd);
+        }
+    }
+    itunesdb_import_tracks(true, NULL, &done, &total);
+    CHECK_EQ(video_covers_as_wanted() != hash, any);
+
+#ifdef HAVE_SYNCED_MENU_COVERS
+    /* The folder set aside, with no song's cover shown from it, stays for the
+       covers of videos to be made, till the next boot. */
+    if (!aside)
+        return;
+    CHECK(aside_for_videos);
+    CHECK(aside_there());
+    aside_load();
+    CHECK(aside_there());
+    aside_for_videos = false;
+    aside_load();
+    CHECK(!aside_there());
+#endif
 }
 
 static int run_case(const char *dir, const char *name)
@@ -901,6 +1076,8 @@ static int run_case(const char *dir, const char *name)
         check_memory();
     if (!strcmp(name, "videos"))
         check_videos();
+    if (!strncmp(name, "video-covers", 12))
+        check_video_covers();
 
     /* The name, as the main menu shows it, goes last, as a loop there would
        leave the rest unread. */
