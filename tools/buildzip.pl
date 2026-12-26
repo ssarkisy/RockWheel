@@ -733,6 +733,11 @@ sub buildzip {
 
     copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
     copy("$ROOT/apps/plugins/disktidy.config", "$temp_dir/rocks/apps/");
+    # the BCM's H.264 program (h264-bcm.c)
+    if ($modelname =~ /\bipodvideo\b/) {
+        copy("$ROOT/firmware/target/arm/ipod/video/bcmfw/bcmvideo.bin", "$temp_dir/")
+            or die "can't copy bcmvideo.bin";
+    }
 
     if(-e "$temp_dir/rocks/viewers/open_plugins.rock") {
         my $cwd = getcwd();

@@ -30,6 +30,10 @@
 #endif
 
 bool is_backlight_on(bool ignore_always_off);
+#ifdef HAVE_HW_VIDEO_AHEAD
+/* Whether the light is on or coming on, put out in spite of its setting too */
+bool backlight_is_lit(void);
+#endif
 /* when it last went off, and how many times it has */
 long backlight_off_since(unsigned int *count);
 void backlight_on_ignore(bool value, int timeout);

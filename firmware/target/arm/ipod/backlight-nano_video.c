@@ -32,6 +32,9 @@
 #include "timer.h"
 #include "backlight.h"
 #include "backlight-target.h"
+#ifdef HAVE_HW_VIDEO_DECODER
+#include "bcm-video.h"
+#endif
 
 static int brightness = 1;   /* 1 to 32 */
 static int current_dim = 16; /* default after enabling the backlight dimmer */
@@ -87,6 +90,12 @@ void _backlight_hw_enable(bool on)
            may be sleeping.
          */
         lcd_awake();
+#endif
+
+#ifdef HAVE_HW_VIDEO_DECODER
+    /* the program's player lights it, its picture up */
+    if (on && bcm_video_light_held())
+        return;
 #endif
 
     if (on == enabled)

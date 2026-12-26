@@ -42,6 +42,7 @@
 #include "lcd-bcm.h"
 #ifdef HAVE_LCD_SLEEP
 #include "hwcompat.h"
+#include "bcm-video.h"
 #endif
 
 /* The BCM bus width is 16 bits. But since the low address bits aren't decoded
@@ -80,6 +81,9 @@
 #define BCMA_SRAM_BASE   0
 #define BCMA_COMMAND     0x1F8
 #define BCMA_STATUS      0x1FC
+/* A video's program takes the panel's second model here, before its start */
+#define BCMA_VIDEO_PANEL 0x13C
+#define BCM_VIDEO_PANEL_MODEL2 0x504D0002
 #define BCMA_CMDPARAM    0xE0000    /* Parameters/data for commands */
 #define BCMA_SDRAM_BASE  0xC0000000
 #define BCMA_TV_FB       0xC0000000 /* TV out framebuffer */
@@ -130,6 +134,8 @@ struct
 #endif
 #ifdef HAVE_LCD_SLEEP
     bool display_on;
+    bool lent;            /* to a video (bcm-video.c): no frame of ours goes to
+                             it but the first of each start */
     bool waking;
     struct semaphore initwakeup;
 #endif
@@ -139,6 +145,18 @@ struct
 #ifdef HAVE_LCD_SLEEP
 const fb_data *flash_vmcs_offset;
 unsigned flash_vmcs_length;
+/* What the BCM runs from its next power-up on, and its length in halfwords,
+   an even number: Apple's vmcs, or a video's program while lent, which
+   answers the same commands */
+static const fb_data *bcm_program;
+static unsigned bcm_program_length;
+/* The BCM's starts and stops, one at a time: the backlight's thread asks for
+   the LCD's, a video's player for its program's */
+static struct mutex bcm_power;
+/* A video's program: the light held off from its start until the player has
+   a picture up, and the times it was started */
+static bool video_light_held;
+static unsigned video_starts;
 /* BCMCMD_PANEL_MODEL2 to be sent after each upload of the vmcs, by Apple's
    rule: hardware revision 0xB0010 and above of the 0xB (5G) family, i.e. the
    5.5G. On a 5.5G's panel measured, model 1 lifts black and the darkest
@@ -371,12 +389,13 @@ static void lcd_give_bcm(void)
 }
 
 /* Taken for a write of pixels, until lcd_unblock_and_update(); false, and not
-   taken, if the display went off meanwhile */
+   taken, if the display went off or was lent meanwhile */
 static bool lcd_block_tick(void)
 {
     lcd_take_bcm();
 #ifdef HAVE_LCD_SLEEP
-    if (!lcd_state.display_on)
+    if (!lcd_state.display_on
+        || (lcd_state.lent && lcd_state.state != LCD_INITIAL))
     {
         lcd_give_bcm();
         return false;
@@ -543,6 +562,9 @@ void lcd_init_device(void)
         /* lcd_write_data needs an even number of 16 bit values */
         flash_vmcs_length = ((flash_vmcs_length + 3) >> 1) & ~1;
     }
+    bcm_program = flash_vmcs_offset;
+    bcm_program_length = flash_vmcs_length;
+    mutex_init(&bcm_power);
     const unsigned long hw_rev = IPOD_HW_REVISION;
     panel_model2 = (hw_rev >> 16) == 0xB && (hw_rev & 0xFFFF) >= 0x10;
     semaphore_init(&(lcd_state.initwakeup), 1, 0);
@@ -640,6 +662,11 @@ static void write_rect(const fb_data *addr, int x, int y, int width, int height)
 /* Update a fraction of the display. */
 void lcd_update_rect(int x, int y, int width, int height)
 {
+#ifdef HAVE_HW_VIDEO_DECODER
+    /* a panic's or an exception's screen over a video */
+    if (lcd_state.lent && !irq_enabled())
+        bcm_video_crashed();
+#endif
     lcd_update_filter_rect(x, y, width, height);
     /* the first update as it wakes, which waking waits for, goes through */
     if (lcd_state.state != LCD_INITIAL && lcd_update_held(&x, &y, &width, &height))
@@ -870,9 +897,11 @@ static bool bcm_init(bool polled)
     /* Upload firmware to BCM SRAM */
     if (!bcm_write_addr(BCMA_SRAM_BASE))
         return false;
-    lcd_write_data(flash_vmcs_offset, flash_vmcs_length);
+    lcd_write_data(bcm_program, bcm_program_length);
 
     bcm_write32(BCMA_COMMAND,  0);
+    if (lcd_state.lent && panel_model2)
+        bcm_write32(BCMA_VIDEO_PANEL, BCM_VIDEO_PANEL_MODEL2);
     bcm_write32(0x10000C00, 0xC0000000);
 
     /* 0xFFFF as given up ends it too */
@@ -882,7 +911,7 @@ static bool bcm_init(bool polled)
     bcm_write32(0x10000C00, 0);
     bcm_write32(0x10000400, 0xA5A50002);
 
-    /* the vmcs's start: with interrupts off the screen tries all the same,
+    /* the program's start: with interrupts off the screen tries all the same,
        the record already kept */
     const unsigned long start = USEC_TIMER;
     while (bcm_read32(BCMA_COMMAND) == 0)
@@ -903,8 +932,9 @@ static bool bcm_init(bool polled)
        before the first update, which powers the panel on with the model's
        setup, so the light never shows model 1's. The wait is a sleep(), so
        the other threads, playback's among them, run meanwhile; with the
-       display off nothing else uses the BCM. */
-    if (panel_model2)
+       display off nothing else uses the BCM. A video's program was told
+       with its upload. */
+    if (panel_model2 && !lcd_state.lent)
     {
         bcm_command_bounded(BCMCMD_PANEL_MODEL2, polled);
         if (polled)
@@ -922,11 +952,17 @@ lost:
     return false;
 }
 
-void lcd_awake(void)
+/* true if it was off and is on now */
+static bool bcm_wake(void)
 {
     if (!lcd_state.display_on && flash_vmcs_length != 0)
     {
         restart_mark_flag(RESTART_F_BCM_WAKE, true);
+        if (lcd_state.lent)
+        {
+            video_light_held = true;
+            video_starts++;
+        }
         /* given up while on, or as it booted: off first, as from off it
            boots the same way each time */
         if (GPO32_VAL & 0x4000)
@@ -994,9 +1030,20 @@ void lcd_awake(void)
 #endif
         restart_mark_flag(RESTART_F_BCM_WAKE, false);
 
-        if (booted && lcd_state.display_on)
-            send_event(LCD_EVENT_ACTIVATION, NULL);
+        return booted && lcd_state.display_on;
     }
+    return false;
+}
+
+void lcd_awake(void)
+{
+    mutex_lock(&bcm_power);
+    const bool woke = bcm_wake();
+    const bool lent = lcd_state.lent;
+    mutex_unlock(&bcm_power);
+
+    if (woke && !lent)
+        send_event(LCD_EVENT_ACTIVATION, NULL);
 }
 
 #ifdef HAVE_HANG_CATCHER
@@ -1008,6 +1055,14 @@ void lcd_awake(void)
    less, and bcm_init(true) waits by the microsecond timer at either. */
 void lcd_awake_crash(void)
 {
+    if (lcd_state.lent)
+    {
+        /* the vmcs in place of the video's program, awake or not */
+        lcd_state.lent = false;
+        lcd_state.display_on = false;
+        bcm_program = flash_vmcs_offset;
+        bcm_program_length = flash_vmcs_length;
+    }
     if (lcd_state.display_on || flash_vmcs_length == 0)
         return;
 
@@ -1030,7 +1085,7 @@ void lcd_awake_crash(void)
 }
 #endif /* HAVE_HANG_CATCHER */
 
-void lcd_sleep(void)
+static void bcm_sleep(void)
 {
     if (flash_vmcs_length == 0)
         return;
@@ -1084,6 +1139,13 @@ void lcd_sleep(void)
     lcd_state.update_timeout = current_tick;
 }
 
+void lcd_sleep(void)
+{
+    mutex_lock(&bcm_power);
+    bcm_sleep();
+    mutex_unlock(&bcm_power);
+}
+
 bool lcd_active(void)
 {
     return lcd_state.display_on;
@@ -1101,4 +1163,8 @@ void lcd_shutdown(void)
     lcd_sleep();
 }
 #endif /* HAVE_LCD_SHUTDOWN */
+
+#ifdef HAVE_HW_VIDEO_DECODER
+#include "bcm-video.c" /* the BCM lent to a video */
+#endif
 #endif /* HAVE_LCD_SLEEP */

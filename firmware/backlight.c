@@ -722,6 +722,13 @@ static bool backlight_lit_now(void)
     return is_backlight_on(true);
 #endif
 }
+
+#ifdef HAVE_HW_VIDEO_AHEAD
+bool backlight_is_lit(void)
+{
+    return backlight_lit_now();
+}
+#endif
 #endif
 
 static inline void do_backlight_off(void)

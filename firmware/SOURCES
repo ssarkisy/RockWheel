@@ -1487,6 +1487,10 @@ target/arm/ipod/video/lcd-video.c
 #ifndef BOOTLOADER
 target/arm/ipod/video/battery-video.c
 #endif /* BOOTLOADER */
+#ifdef HAVE_HW_VIDEO_DECODER
+target/arm/ipod/video/bcmvp.c
+target/arm/ipod/video/h264-bcm.c
+#endif
 #endif /* IPOD_VIDEO */
 
 #if defined(HAVE_SLEEP_32KHZ) && (defined(IPOD_VIDEO) || defined(IPOD_COLOR))

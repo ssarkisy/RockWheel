@@ -115,6 +115,9 @@ extern volatile int turbo_check;
                                      boost until the restart (oc_end()), so
                                      none of them comes */
 
+#define TURBO_HOLD_BCM_VIDEO 0x200 /* the BCM lent to a video, whose player
+                                     writes to it at any time */
+
 #define TURBO_ATA_DELAY (HZ / 5)
 
 void cpu_turbo_hold(unsigned int hold, bool on);
