@@ -47,16 +47,14 @@ int video_audio_init(const char *filepath,
                      void *codec_workspace, size_t workspace_size,
                      void *pcm_buffer, size_t pcm_buffer_size);
 
-/* Start audio playback (begins decoding and filling PCM buffer). */
-void video_audio_play(void);
-
 /* Pause audio decode (PCM buffer drains, then silence). */
 void video_audio_pause(void);
 
 /* Resume audio decode after pause. */
 void video_audio_resume(void);
 
-/* Seek audio to target time in milliseconds. Flushes PCM buffer. */
+/* Start the audio at a time in milliseconds, for the first time or from
+ * another place. Flushes PCM buffer. */
 void video_audio_seek(uint32_t target_ms);
 
 /* Stop audio thread and release resources. Blocks until thread exits. */

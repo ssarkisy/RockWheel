@@ -58,9 +58,14 @@
 /* define this to enable JPEG decoding */
 #define HAVE_JPEG
 
-/* S5L8702 VPU-B hardware H.264 decoder. */
-#ifndef SIMULATOR
+/* S5L8702 VPU-B hardware H.264 decoder; in the simulator a stand-in for it
+   (video-decoder-sdl.c) */
 #define HAVE_HW_VIDEO_DECODER (VIDEO_H264)
+
+/* Finder's videos, a list of their own (apps/video_library.h) under Videos in
+   the main menu, played by h264_player */
+#ifndef BOOTLOADER
+#define HAVE_VIDEOS_MENU
 #endif
 
 /* define this if you can invert the colours on your LCD */

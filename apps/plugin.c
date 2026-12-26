@@ -1072,7 +1072,12 @@ static const struct plugin_api rockbox_api = {
     tagcache_track_merged,
 #endif
 #ifdef HAVE_HW_VIDEO_DECODER
+#ifdef HAVE_LCD_SLEEP
     lcd_active,
+#endif
+    volume_percent,
+    button_clear_pressed,
+    splash_until_event,
 #endif
 };
 
@@ -1196,6 +1201,9 @@ int plugin_load(const char* plugin, const void* parameter)
                                    !strcmp("view_text.rock", sepch + 1) ||
                                    !strcmp("disktidy.rock", sepch + 1) ||
                                    !strcmp("open_plugins.rock", sepch + 1) ||
+#ifdef HAVE_HW_VIDEO_DECODER
+                                   !strcmp("h264_player.rock", sepch + 1) ||
+#endif
                                    !strcmp("photos.rock", sepch + 1));
 
     if (current_plugin_handle)

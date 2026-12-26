@@ -34,6 +34,7 @@ Modern is a clean, flat list interface:
   large digits with the date; beside Shuffle Songs the shuffle sign with the iPod's name and the
   number of songs; beside Settings the disk's use as a ring, with the free
   space and the disk's size; beside Photos the photos as Music's pictures; beside
+  the classic's Videos a frame of film and their number; beside
   the others the song playing, its cover of 96 px in a soft shadow (none in
   the dark version) with its title, artist and album, or without a cover the
   note; with nothing playing the note and the number of songs.
@@ -235,8 +236,8 @@ run, with the folder that holds `manifest.json` and `modern/`:
 
     python3 themes/tools/make_modern_glyphs.py <export>
 
-The pictures of the Video's pane's Shuffle Songs and song playing
-(`Shuffle Pane.bmp`, `Cover Shadow *.bmp`) are made by `make_pane_art.py`,
+The pictures of the Video's pane's Shuffle Songs, Videos and song playing
+(`Shuffle Pane.bmp`, `Videos Pane.bmp`, `Cover Shadow *.bmp`) are made by `make_pane_art.py`,
 which needs numpy and Pillow, after `make_modern_glyphs.py` (it reads
 `Note Pane.bmp`); `make_modern_theme.py` takes their places from it, and
 those of the time and date beside Extras.
@@ -266,7 +267,7 @@ changed there, that Modern's skins use. What they draw is in
 | `%ks` | The speed a podcast or an audiobook plays at, as "1.25×"; nothing at normal speed. |
 | `%kc`, `%kn`, `%kt` | The chapter's name, its number ("Chapter 2") and the number of chapters. |
 | `%Lf(label)` | True when the screen's title fits the viewport of that label in its font. A longer title is given another place by it. |
-| `%LS` | Which main menu row with a pane of its own is selected: Settings, Extras, Photos, or none of them. |
+| `%LS` | Which main menu row with a pane of its own is selected: Settings, Extras, Photos, Videos, or none of them. |
 | `%LW` | True when a screen takes the whole width, with no pane beside it. |
 | `%mw` | Now Playing's view: normal, scrubber, large cover, lyrics, rating or speed. |
 | `%nc` | Rounds the viewport's corners as the theme rounds a cover there (`UI_METRIC_COVER_RADIUS`). In Now Playing a viewport of the size of a `%Cr` cover stands for that cover: what it shows, with its images, is drawn as the cover is, with its reflection, turned with Angled Cover. Its images are drawn only when the viewport is drawn whole, not at the updates between. |
@@ -276,6 +277,7 @@ changed there, that Modern's skins use. What they draw is in
 | `%nP` | The number of photos, or "No Photos"; as a condition, whether there are any. |
 | `%nR` | The disk's use as a ring in the middle of the viewport, drawn by the firmware. |
 | `%ns` | The number of songs in the library ("3 Songs"). |
+| `%nV` | The number of videos, or "No Videos"; as a condition, whether there are any. |
 | `%nv` | The volume as text: "Volume: 62%", or "Volume: 62/80%" with a limit set. |
 | `%nx` | On a line that doesn't scroll, a text too wide ends at a whole letter with an ellipsis. With a left and a right text, the right one stays whole and the left one is cut before it. |
 | `%pa` | True when shuffle is by albums. |

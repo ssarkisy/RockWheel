@@ -221,6 +221,9 @@ enum {
     GO_TO_SMART_MIXES, /* in Music, a screen of its own, as Search; last, for
                           the numbers before it to be kept */
 #endif
+#ifdef HAVE_VIDEOS_MENU
+    GO_TO_VIDEOS, /* after them for the same reason */
+#endif
 };
 #ifndef PLUGIN
 extern struct menu_item_ex root_menu_;

@@ -330,6 +330,9 @@ static int main_menu_reset(void)
 #endif
     reset_rows(&global_settings.main_menu_turn_off, 1);
     reset_rows(&global_settings.main_menu_smart_mixes, 1);
+#ifdef HAVE_VIDEOS_MENU
+    reset_rows(&global_settings.main_menu_videos, 1);
+#endif
     return 0;
 }
 MENUITEM_FUNCTION(main_menu_reset_item, 0, ID2P(LANG_RESET_MAIN_MENU),
@@ -385,7 +388,7 @@ MAKE_MENU(music_menu_items, ID2P(LANG_MUSIC_MENU), NULL, Icon_NOICON,
           &music_menu_grouping, &music_menu_reset_item);
 
 /* Main Menu: what the main menu has, as on a stock iPod: Music, each of its
-   sections, Photos, Extras, Shuffle Songs and Sleep; and Turn Off */
+   sections, Videos, Photos, Extras, Shuffle Songs and Sleep; and Turn Off */
 MENUITEM_SETTING(main_menu_music, &global_settings.main_menu_show[MAIN_MENU_MUSIC], NULL);
 MENUITEM_SETTING(main_menu_s0, &global_settings.main_menu_show[MAIN_MENU_SECTION + 0], NULL);
 MENUITEM_SETTING(main_menu_s1, &global_settings.main_menu_show[MAIN_MENU_SECTION + 1], NULL);
@@ -403,6 +406,12 @@ MENUITEM_SETTING(main_menu_compilations,
                                                  + MUSIC_SECTION_COMPILATIONS], NULL);
 #ifdef HAVE_PHOTOS_MENU
 MENUITEM_SETTING(main_menu_photos, &global_settings.main_menu_show[MAIN_MENU_PHOTOS], NULL);
+#endif
+#ifdef HAVE_VIDEOS_MENU
+MENUITEM_SETTING(main_menu_videos, &global_settings.main_menu_videos, NULL);
+#define MAIN_MENU_VIDEOS_ITEM &main_menu_videos,
+#else
+#define MAIN_MENU_VIDEOS_ITEM
 #endif
 MENUITEM_SETTING(main_menu_extras, &global_settings.main_menu_show[MAIN_MENU_EXTRAS], NULL);
 MENUITEM_SETTING(main_menu_shuffle, &global_settings.main_menu_show[MAIN_MENU_SHUFFLE_SONGS], NULL);
@@ -425,7 +434,7 @@ MAKE_MENU(main_menu_items, ID2P(LANG_MAIN_MENU), NULL, Icon_NOICON,
           &main_menu_smart_mixes, &main_menu_s2,
           &main_menu_s3, &main_menu_s4, &main_menu_compilations, &main_menu_s5,
           &main_menu_s6, &main_menu_s7, &main_menu_s8, &main_menu_s9,
-          MAIN_MENU_PHOTOS_ITEM
+          MAIN_MENU_VIDEOS_ITEM MAIN_MENU_PHOTOS_ITEM
           &main_menu_extras, &main_menu_shuffle, &main_menu_shuffle_albums,
           MAIN_MENU_SLEEP_ITEM &main_menu_turn_off, &main_menu_reset_item);
 

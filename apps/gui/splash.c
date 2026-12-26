@@ -23,6 +23,7 @@
 #include "rbunicode.h"
 #include "stdio.h"
 #include "kernel.h"
+#include "button.h"
 #include "screen_access.h"
 #include "lang.h"
 #include "settings.h"
@@ -553,6 +554,24 @@ void splashf(int ticks, const char *fmt, ...)
     if (ticks)
         sleep(ticks);
 }
+
+#ifdef HAVE_HW_VIDEO_DECODER
+void splash_until_event(int ticks, const char *str)
+{
+    const long until = current_tick + ticks;
+    splash(0, str);
+    while (TIME_BEFORE(current_tick, until))
+    {
+        const long button = button_get_w_tmo(HZ / 20);
+        if (IS_SYSEVENT(button))
+        {
+            /* with its data: USB's acknowledgement returns it (usb.c) */
+            button_queue_post(button, button_get_data());
+            return;
+        }
+    }
+}
+#endif
 
 void splash_wide(const char *str)
 {

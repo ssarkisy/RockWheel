@@ -43,12 +43,7 @@ int video_pcm_write(const int16_t *pcm, int stereo_samples);
  * Init/flush clear EOF so seeking can restart playback. */
 void video_pcm_end(void);
 
-/* Allow audio through the end of the displayed picture; initially blocked.
- * A flush blocks consumption again until the first picture after a seek. */
-void video_pcm_set_limit_ms(uint32_t end_ms);
-
-/* Let audio run freely. Init and flush hold it until the first picture
- * is shown. */
+/* Let the sound and its clock run. Init and flush hold them. */
 void video_pcm_release(void);
 
 /* Get audio master clock in milliseconds.

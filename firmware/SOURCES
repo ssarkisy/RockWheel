@@ -89,6 +89,9 @@ target/hosted/sdl/lcd-bitmap.c
 target/hosted/sdl/lcd-remote-bitmap.c
 #endif
 target/hosted/sdl/lcd-sdl.c
+#if defined(SIMULATOR) && defined(HAVE_HW_VIDEO_DECODER)
+target/hosted/sdl/video-decoder-sdl.c
+#endif
 #if !defined(RG_NANO) || defined(SIMULATOR)
 target/hosted/sdl/window-sdl.c
 #endif

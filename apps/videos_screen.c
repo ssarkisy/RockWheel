@@ -1,0 +1,431 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+
+#include "config.h"
+#include <stdio.h>
+#include <string.h>
+#include "system.h"
+#include "kernel.h"
+#include "action.h"
+#include "lang.h"
+#include "menu.h"
+#include "misc.h"
+#include "plugin.h"
+#include "root_menu.h"
+#include "settings.h"
+#include "splash.h"
+#include "string-extra.h"
+#include "tagtree.h"
+#include "timefuncs.h"
+#include "gui/list.h"
+#include "gui/transition.h"
+#include "video_library.h"
+#include "videos_screen.h"
+
+#define PLAYER VIEWERS_DIR "/h264_player.rock"
+
+/* As a stock iPod's: the kinds; a kind's shows or artists; the seasons of a
+   show with more than one; the videos. Movies have no groups. */
+enum page_type { PAGE_KINDS, PAGE_GROUPS, PAGE_SEASONS, PAGE_VIDEOS, PAGES };
+
+/* A run of the sorted list: a page's, or what a row stands for */
+struct run
+{
+    int first, count;
+};
+
+struct page
+{
+    enum page_type type;
+    struct run of;
+    int sel;
+    bool all;       /* opened from the artists' All */
+};
+
+/* The page shown is the last of these; the list and the page's rows are in
+   the plugins' buffer. */
+static struct
+{
+    struct page stack[PAGES];
+    int depth;
+    struct video_list list;
+    struct run *rows;
+    int count;
+    char *rest;         /* the buffer after the list */
+    size_t rest_size;
+    unsigned gen;       /* its plugin_buffer_gen() */
+} vs;
+
+/* A page function's results besides the screens to go to */
+#define V_BACK   (-100)     /* to the page under it */
+#define V_OPENED (-101)     /* another page over it */
+#define V_AGAIN  (-102)     /* the plugins' buffer was lent: read again */
+
+static const struct video *row_video(int row)
+{
+    return &vs.list.videos[vs.rows[row].first];
+}
+
+static const struct page *page_shown(void)
+{
+    return &vs.stack[vs.depth];
+}
+
+static bool lent(void)
+{
+    return plugin_buffer_gen() != vs.gen;
+}
+
+static bool load(void)
+{
+    size_t size;
+    char *buf = plugin_get_buffer(&size);
+    if (!buf)
+        return false;
+    vs.gen = plugin_buffer_gen();
+    char *at = ALIGN_UP(buf, sizeof(uint32_t));
+    size -= at - buf;
+    const size_t used = ALIGN_UP(video_library_load(&vs.list, at, size),
+                                 sizeof(uint32_t));
+    if (!used || used >= size)
+        return false;
+    vs.rest = at + used;
+    vs.rest_size = size - used;
+    return true;
+}
+
+/** rows **/
+
+static bool same_row(enum page_type type, const struct video *a,
+                     const struct video *b)
+{
+    switch (type)
+    {
+        case PAGE_KINDS:
+            return a->kind == b->kind;
+        case PAGE_GROUPS:
+            return !strcmp(video_text(&vs.list, a->group),
+                           video_text(&vs.list, b->group));
+        case PAGE_SEASONS:
+            return a->season == b->season;
+        default:
+            return false;
+    }
+}
+
+/* Splits a run into a page's rows. Returns how many. */
+static int make_rows(enum page_type type, struct run of)
+{
+    const int room = vs.rest_size / sizeof(struct run);
+    int n = 0;
+    vs.rows = (struct run *)vs.rest;
+    for (int i = of.first; i < of.first + of.count; i++)
+    {
+        const struct video *v = &vs.list.videos[i];
+        if (n > 0 && same_row(type, v, v - 1))
+            vs.rows[n - 1].count++;
+        else if (n < room)
+            vs.rows[n++] = (struct run){ i, 1 };
+        else
+            break;
+    }
+    /* Music Videos' artists have All over them, as a stock iPod's. */
+    if (type == PAGE_GROUPS && n > 1 && n < room
+        && vs.list.videos[of.first].kind == VIDEO_MUSIC_VIDEO)
+    {
+        memmove(vs.rows + 1, vs.rows, n * sizeof(struct run));
+        vs.rows[0] = of;
+        n++;
+    }
+    return n;
+}
+
+static bool row_is_all(int row)
+{
+    return page_shown()->type == PAGE_GROUPS && row == 0 && vs.count > 1
+           && vs.rows[0].count == page_shown()->of.count;
+}
+
+static const char *kind_name(int kind)
+{
+    static const int names[VIDEO_KINDS] = {
+        [VIDEO_MOVIE] = LANG_MOVIES,
+        [VIDEO_TV_SHOW] = LANG_TV_SHOWS,
+        [VIDEO_MUSIC_VIDEO] = LANG_MUSIC_VIDEOS,
+        [VIDEO_PODCAST] = LANG_VIDEO_PODCASTS,
+    };
+    return str(names[kind]);
+}
+
+static const char *group_name(const struct video *v)
+{
+    const char *name = video_text(&vs.list, v->group);
+    if (*name)
+        return name;
+    return v->kind == VIDEO_MUSIC_VIDEO ? str(LANG_UNKNOWN_ARTIST)
+                                        : str(LANG_TAGNAVI_UNTAGGED);
+}
+
+static const char *row_name(int row, void *data, char *buf, size_t size)
+{
+    (void)data;
+    if (row < 0 || row >= vs.count)
+        return "";
+    const struct video *v = row_video(row);
+    switch (page_shown()->type)
+    {
+        case PAGE_KINDS:
+            return kind_name(v->kind);
+        case PAGE_GROUPS:
+            return row_is_all(row) ? (const char *)str(LANG_ALL)
+                                   : group_name(v);
+        case PAGE_SEASONS:
+            snprintf(buf, size, str(LANG_SEASON), v->season);
+            return buf;
+        default:
+            return video_text(&vs.list, v->title);
+    }
+}
+
+/* "4 episodes" under a show or a season; a podcast's as Podcasts has them */
+static const char *episodes_text(int row, char *buf, size_t size)
+{
+    const int count = vs.rows[row].count;
+    const char *text = row_video(row)->kind == VIDEO_PODCAST
+        ? plural_str(count, LANG_EPISODES_ONE, LANG_EPISODES_FEW,
+                     LANG_EPISODES_MANY)
+        : plural_str(count, LANG_TV_EPISODES_ONE, LANG_TV_EPISODES_FEW,
+                     LANG_TV_EPISODES_MANY);
+    snprintf(buf, size, text, count);
+    return buf;
+}
+
+/* An episode's date and a video's length, as Podcasts has an episode's: "9
+   Nov · 22 min"; in All an artist before the length */
+static const char *video_line(const struct video *v, char *buf, size_t size)
+{
+    size_t len = 0;
+    buf[0] = '\0';
+    if (v->kind == VIDEO_PODCAST && v->date)
+        len = tagtree_date_text(v->date, buf, size);
+    else if (page_shown()->all)
+        len = strlcpy(buf, group_name(v), size);
+    if (v->length && len < size)
+    {
+        char mins[48];
+        tagtree_minutes_text((v->length + 30000) / 60000, mins, sizeof(mins));
+        snprintf(buf + len, size - len, "%s%s", len ? " \xc2\xb7 " : "",
+                 mins); /* U+00B7 */
+    }
+    return buf[0] ? buf : NULL;
+}
+
+static const char *row_subline(int row, void *data, char *buf, size_t size)
+{
+    (void)data;
+    if (row < 0 || row >= vs.count)
+        return NULL;
+    return page_shown()->type == PAGE_VIDEOS
+           ? video_line(row_video(row), buf, size)
+           : episodes_text(row, buf, size);
+}
+
+static bool row_has_children(int row, void *data)
+{
+    (void)row; (void)data;
+    return page_shown()->type != PAGE_VIDEOS;
+}
+
+/* A page's title: the row it was opened from. */
+static const char *page_title(char *buf, size_t size)
+{
+    if (vs.depth == 0)
+        return str(LANG_VIDEOS);
+    const struct video *v = &vs.list.videos[page_shown()->of.first];
+    switch (vs.stack[vs.depth - 1].type)
+    {
+        case PAGE_SEASONS:
+            snprintf(buf, size, str(LANG_SEASON), v->season);
+            return buf;
+        case PAGE_GROUPS:
+            return page_shown()->all ? kind_name(v->kind) : group_name(v);
+        default:
+            return kind_name(v->kind);
+    }
+}
+
+/** pages **/
+
+static bool open_page(int row)
+{
+    const struct page *under = page_shown();
+    const struct video *v = row_video(row);
+    struct page page = { .of = vs.rows[row], .type = PAGE_VIDEOS };
+    if (under->type == PAGE_KINDS && v->kind != VIDEO_MOVIE)
+        page.type = PAGE_GROUPS;
+    else if (under->type == PAGE_GROUPS && v->kind == VIDEO_TV_SHOW
+             && v[page.of.count - 1].season != v->season)
+        page.type = PAGE_SEASONS;
+    page.all = row_is_all(row);
+    if (vs.depth + 1 >= PAGES)
+        return false;
+    vs.stack[++vs.depth] = page;
+    return true;
+}
+
+/* Plays a row's video. It takes the plugins' buffer, with the list. */
+static int play(int row)
+{
+    char path[MAX_PATH];
+    strmemccpy(path, video_text(&vs.list, row_video(row)->path), sizeof(path));
+    /* a video that can't be played is told of over the list */
+    plugin_load_keep_screen();
+    switch (plugin_load(PLAYER, path))
+    {
+        case PLUGIN_USB_CONNECTED:
+        case PLUGIN_GOTO_ROOT:
+            return GO_TO_ROOT;
+        case PLUGIN_GOTO_WPS:
+            return GO_TO_WPS;
+        default:
+            return V_AGAIN;
+    }
+}
+
+static int page_action(int action, int row)
+{
+    switch (action)
+    {
+        case ACTION_STD_OK:
+            if (page_shown()->type == PAGE_VIDEOS)
+                return play(row);
+            transition_begin(TRANSITION_FORWARD);
+            return open_page(row) ? V_OPENED : 0;
+        case ACTION_STD_CANCEL:
+            transition_begin(TRANSITION_BACK);
+            return V_BACK;
+        case ACTION_STD_MENU:
+            return GO_TO_ROOT;
+        case ACTION_TREE_WPS:
+            return GO_TO_PREVIOUS_MUSIC;
+        case ACTION_TREE_STOP:
+            return now_playing_available() ? GO_TO_WPS : 0;
+        default:
+            return 0;
+    }
+}
+
+static int page_screen(void)
+{
+    struct page *page = &vs.stack[vs.depth];
+    struct gui_synclist list;
+    char title[MAX_PATH];
+    /* As in Music, the theme's pane stays beside the first menu alone, with
+       the main menu's row's panel. */
+    const bool wide = vs.depth > 0;
+    menu_set_selected_panel(wide ? MENU_PANEL_NONE : MENU_PANEL_VIDEOS);
+    if (menu_wide() != wide)
+        menu_set_wide(wide);
+    vs.count = make_rows(page->type, page->of);
+    gui_synclist_init(&list, row_name, NULL, false, 1, NULL);
+    gui_synclist_set_title(&list, page_title(title, sizeof(title)), Icon_NOICON);
+    gui_synclist_set_icon_callback(&list, NULL);
+    gui_synclist_set_has_children_callback(&list, row_has_children);
+    if (page->type == PAGE_VIDEOS || page->type == PAGE_SEASONS
+        || (page->type == PAGE_GROUPS
+            && row_video(0)->kind != VIDEO_MUSIC_VIDEO))
+        gui_synclist_set_subline_callback(&list, row_subline);
+    gui_synclist_set_nb_items(&list, vs.count);
+    gui_synclist_select_item(&list, MIN(page->sel, vs.count - 1));
+
+    int ret = 0;
+    bool redraw = true;
+    while (ret == 0)
+    {
+        if (redraw)
+            gui_synclist_draw(&list);
+        redraw = false;
+        const int timeout = list_do_action_timeout(&list, HZ / 2);
+        keyclick_set_callback(gui_synclist_keyclick_callback, &list);
+        int action = get_action(CONTEXT_TREE | ALLOW_SOFTLOCK, timeout);
+        const bool remote = get_action_statuscode(NULL) & ACTION_REMOTE;
+        /* before the lent buffer is asked about: an event is read but once, and
+           what it does may lend it */
+        if (IS_SYSEVENT(action))
+        {
+            if (default_event_handler(action) == SYS_USB_CONNECTED)
+                ret = GO_TO_ROOT;
+            action = ACTION_NONE;
+        }
+        if (ret != 0 || lent())
+        {
+            gui_synclist_skin_redraw_off();
+            if (ret == 0)
+                ret = V_AGAIN;
+            break;
+        }
+        /* Play on a video plays it, as a stock iPod's. */
+        if (action == ACTION_LIST_PLAYPAUSE && !remote
+            && page->type == PAGE_VIDEOS)
+            action = ACTION_STD_OK;
+        if (gui_synclist_do_button(&list, &action))
+            continue;
+        page->sel = gui_synclist_get_sel_pos(&list);
+        if (action == ACTION_REDRAW)
+            redraw = true;
+        else
+            ret = page_action(action, page->sel);
+    }
+    gui_synclist_scroll_stop(&list);
+    return ret;
+}
+
+int videos_screen(void)
+{
+    if (!load())
+    {
+        /* over the main menu as it is, as with no photos */
+        transition_cancel();
+        splash_until_event(HZ * 2, ID2P(LANG_NO_VIDEOS));
+        return GO_TO_ROOT;
+    }
+    const bool was_wide = menu_wide();
+    vs.depth = 0;
+    vs.stack[0] = (struct page){ .type = PAGE_KINDS,
+                                 .of = { 0, vs.list.count } };
+    push_current_activity(ACTIVITY_DATABASEBROWSER);
+    int ret;
+    do
+    {
+        ret = page_screen();
+        if (ret == V_BACK)
+            ret = vs.depth-- > 0 ? 0 : GO_TO_ROOT;
+        else if (ret == V_OPENED)
+            ret = 0;
+        else if (ret == V_AGAIN)
+            ret = load() ? 0 : GO_TO_ROOT;
+    } while (ret == 0);
+    menu_set_selected_panel(MENU_PANEL_NONE);
+    if (menu_wide() != was_wide)
+        menu_set_wide(was_wide);
+    if (ret == GO_TO_WPS || ret == GO_TO_PREVIOUS_MUSIC)
+        pop_current_activity_without_refresh();
+    else
+        pop_current_activity();
+    return ret;
+}

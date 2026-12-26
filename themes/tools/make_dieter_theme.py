@@ -1869,7 +1869,7 @@ SBS = """\
 # under it
 %Vl(photocaption,{text_x},{caption_y},{text_w},{sub_h},2)%Vf(SECOND)%Vb(FLOOR)
 %ac%nP
-{grille_head}
+{videos_vp}{grille_head}
 %xl(G,Grille.bmp,0,0)
 %Vl(grille,{grille_x},{grille_y},{grille_w},{grille_h},-)
 %xd(G)
@@ -2084,8 +2084,8 @@ def sbs():
         pane_rows = ("# the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'\n"
                      "# clock, Photos' slideshow (the grille and their count without it), the\n"
                      "# radio, Music's slideshow (the grille and the library's songs without its\n"
-                     "# pictures), Shuffle Songs; any other row the song playing, or the grille\n"
-                     "# and the library's songs")
+                     "# pictures), Shuffle Songs, Videos (the grille and their count); any other\n"
+                     "# row the song playing, or the grille and the library's songs")
         music_vps, song = pane_7g(free_y, total_y)
         slideshow_head = "# Music, and its menu"
         grille_head = ("# nothing playing: the speaker's grille punched in the floor, and under\n"
@@ -2108,9 +2108,16 @@ def sbs():
                        "# it the library's songs")
     stopped = "%Vd(floor)%Vd(grille)%Vd(stopped)"
     extras = "%Vd(floor)%Vd(paneclock)%Vd(date)"
+    # Videos, a row of the classic's
+    videos_vp = videos_row = ""
+    if L is VIDEO:
+        videos_row = "%Vd(floor)%Vd(grille)%Vd(videocaption)|"
+        videos_vp = ("# Videos: the grille, and their count or \"No Videos\" under it\n"
+                     "%%Vl(videocaption,%d,%d,%d,%d,2)%%Vf(SECOND)%%Vb(FLOOR)\n%%ac%%nV\n"
+                     % (X + 2, gcap, pane_w - 4, sub.height))
     music_row = ("%%?LP<%%Vd(slideshow)|%s>|%%Vd(floor)%%Vd(shuficon)%%Vd(shufname)"
-                 "%%Vd(shufcount)|%%?mp<%s>"
-                 % (stopped, "|".join([stopped] + [song] * 6 + [stopped] * 2)))
+                 "%%Vd(shufcount)|%s%%?mp<%s>"
+                 % (stopped, videos_row, "|".join([stopped] + [song] * 6 + [stopped] * 2)))
     slideshow_vp = (slideshow_head + ": the albums' pictures one after another, drawn by the\n"
                     "# firmware into the viewport labelled slideshow (menu_slideshow.c); the\n"
                     "# grille and the library's songs until its first is read; for Photos,\n"
@@ -2118,7 +2125,7 @@ def sbs():
                     "%%Vl(slideshow,%d,0,%d,%d,-)\n" % (X, W - X, H))
     text = fill(SBS, fonts=fonts([L["F_SUB"], L["F_STAT"]]), images=images(False),
                 wide=wide, half=half, pane_rows=pane_rows, extras=extras, music_row=music_row,
-                slideshow_vp=slideshow_vp, grille_head=grille_head,
+                slideshow_vp=slideshow_vp, videos_vp=videos_vp, grille_head=grille_head,
                 music_vps=music_vps,
                 h=H, w=W, pane=X, pane_w=pane_w, top=L["TOP"], rows=H - L["TOP"],
                 lists_under=", its hairline and its lip" if L["LIP"] else " and its hairline",

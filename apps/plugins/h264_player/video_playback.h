@@ -25,15 +25,29 @@
  */
 
 #include <stddef.h>
-#include "gcc_extensions.h"
+#include "lcd.h"
 
-/* Show a formatted diagnostic with the translated error prefix. */
-void error_splashf(int ticks, const char *fmt, ...) ATTRIBUTE_PRINTF(2, 3);
+/* Video is drawn in landscape orientation. Like mpegplayer, treat a
+ * portrait display as a landscape screen; lcd_blit_yuv() turns it. */
+#if LCD_WIDTH >= LCD_HEIGHT
+#define SCREEN_W                 LCD_WIDTH
+#define SCREEN_H                 LCD_HEIGHT
+#else
+#define SCREEN_W                 LCD_HEIGHT
+#define SCREEN_H                 LCD_WIDTH
+#endif
 
-/* Play a validated H.264 Baseline/AAC-LC MP4 from caller-owned memory.
- * The caller must retain the plugin audio buffer until this function returns.
- * Returns 0 at end of stream, 1 on user exit, 2 for USB, or -1 on failure.
- * It returns 3 for an MP4 without a supported video track. */
-int video_h264_play(const char *filepath, void *buffer, size_t buffer_size);
+enum video_result
+{
+    VIDEO_DONE,         /* its end, the user's leaving, or it can't be played,
+                         * which was said */
+    VIDEO_FOR_USB,
+    VIDEO_NO_VIDEO,     /* an MP4 of sound alone, which the core plays */
+};
+
+/* Play a validated H.264 Baseline/AAC-LC MP4 from the plugin's audio buffer,
+ * which it gives back as it ends. */
+enum video_result video_h264_play(const char *filepath, void *buffer,
+                                  size_t buffer_size);
 
 #endif /* VIDEO_PLAYBACK_H */

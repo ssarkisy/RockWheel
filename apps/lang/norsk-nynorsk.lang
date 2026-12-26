@@ -29027,3 +29027,241 @@
     *: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_VIDEOS
+  desc: in the main menu, the videos Finder syncs, as on a stock iPod; the name of the list it opens too
+  user: core
+  <source>
+    *: none
+    ipod6g: "Videos"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Videoar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "Videoar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MOVIES
+  desc: in Videos, the movies Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    ipod6g: "Movies"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Filmar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "Filmar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_SHOWS
+  desc: in Videos, the TV shows Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    ipod6g: "TV Shows"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "TV-program"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "TV-program"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_MUSIC_VIDEOS
+  desc: in Videos, the music videos Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    ipod6g: "Music Videos"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Musikkvideoar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "Musikkvideoar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_PODCASTS
+  desc: in Videos, the podcasts with a picture that Finder syncs, as on a stock iPod
+  user: core
+  <source>
+    *: none
+    ipod6g: "Video Podcasts"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Videopodkastar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "Videopodkastar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_SEASON
+  desc: in Videos, a season of a TV show with more than one, a row and then the title over its episodes; %d is its number
+  user: core
+  <source>
+    *: none
+    ipod6g: "Season %d"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Sesong %d"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_NO_VIDEOS
+  desc: in Videos, when Finder has synced none
+  user: core
+  <source>
+    *: none
+    ipod6g: "No Videos"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Ingen videoar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: "Ingen videoar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_UNPLAYABLE
+  desc: a message shown for a few seconds when a video is chosen that this iPod can't play, as one of another format or a damaged one; the video stays in its list; nothing technical in it, as short as it can be: it is drawn in two or three lines of the screen's width
+  user: core
+  <source>
+    *: none
+    ipod6g: "This video can't be played"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "Denne videoen kan ikkje spelast av"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_ONE
+  desc: beside the main menu when Videos is selected, %d is the number of videos: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d Video"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d video"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_FEW
+  desc: beside the main menu when Videos is selected, %d is the number of videos: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d Videos"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d videoar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_VIDEO_COUNT_MANY
+  desc: beside the main menu when Videos is selected, %d is the number of videos: the rest
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d Videos"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d videoar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_ONE
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: for 1 (21, 31 ... in one-few-many languages)
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d episode"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d episode"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_FEW
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: 2 to 4 (22 to 24 ... ), in one-few-many languages alone
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d episodes"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d episodar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_TV_EPISODES_MANY
+  desc: in Videos, under a TV show's name and under its seasons: how many of its episodes are there, in lowercase as a count in running text, with the usual word for a TV show's episode; %d is the episodes: the rest
+  user: core
+  <source>
+    *: none
+    ipod6g: "%d episodes"
+  </source>
+  <dest>
+    *: none
+    ipod6g: "%d episodar"
+  </dest>
+  <voice>
+    *: none
+    ipod6g: ""
+  </voice>
+</phrase>

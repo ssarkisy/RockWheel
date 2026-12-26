@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The main menu's pane in Classic's form in themes/iClassic-Square, Modern, Neo
-and Dieter on the 320x240 screen: the pictures of its Extras, Shuffle Songs and
-Now Playing rows, made here, never edited by hand.
+and Dieter on the 320x240 screen: the pictures of its Extras, Shuffle Songs,
+Videos and Now Playing rows, made here, never edited by hand.
 
     python3 themes/tools/make_pane_art.py [--natural-earth <folder>]
 
@@ -32,6 +32,10 @@ same places.
   theme's look: themes/iClassic-Square's over its ground, hiding the
   backdrop's note; Modern's in its note's colours; Neo's flat in its large
   signs' paint (%xG), thinner; Dieter's thinner still, in ink.
+- Videos, a row the iPod classic alone has: a frame of film with a play sign,
+  Modern's in its note's colours, its frame clear; Neo's flat in its large
+  signs' two paints (neo_icons.py flat()). Dieter shows its grille there, as
+  for Photos.
 - Now Playing: the shadow round the small cover, themes/iClassic-Square's
   over its ground (as Classic's), Modern's and Neo's soft, with alpha, in the
   light look only; Dieter's cover lies in its recess with the lips of Now
@@ -81,6 +85,9 @@ CLASSIC_EXTRAS = (160, 40, 320, 194)
 SIGN_W, SIGN_H = 96, 70
 SIGN_X = {'modern': 199, 'neo': 199, 'dieter': 199}
 CLASSIC_SHUFFLE = (192, 51, 296, 154)
+# Videos: the film's box and its first column, on the captions' middle; the skins set its row
+FILM_W, FILM_H = 88, 70
+FILM_X = (MIDDLE2 + 1 - FILM_W) // 2
 # Now Playing: the cover's place and size; the shadow's room round it. Dieter's cover and its lips at the
 # right and foot, 112 columns, centred on the captions
 COVER = {'classic': (192, 52, 96), 'modern': (192, 46, 96), 'neo': (192, 46, 96),
@@ -89,6 +96,7 @@ BED = 7
 
 CLOCK_FACE = 'Clock Face.bmp'
 SHUFFLE = 'Shuffle Pane.bmp'
+VIDEOS = 'Videos Pane.bmp'
 EXTRAS = 'Extras.bmp'
 LIP_RIGHT, LIP_FOOT = 'Pane Cover Right.bmp', 'Pane Cover Foot.bmp'
 
@@ -380,19 +388,50 @@ def shuffle_cov(thin=False):
     return cov
 
 
-def modern_shuffle(note_path):
-    """the sign in the colours of Modern's note, their gradient along its diagonal"""
+def modern_sign(note_path, cov):
+    """a sign of coverage cov in the colours of Modern's note, their gradient along its diagonal"""
     import numpy as np
     a = read_bmp32(note_path).astype(float)
     ys, xs = np.nonzero(a[..., 3] > 240)
     t = (xs + ys) / float(a.shape[0] + a.shape[1])
     coef, *_ = np.linalg.lstsq(np.stack([np.ones_like(t), t], 1), a[ys, xs, :3], rcond=None)
-    cov = shuffle_cov()
-    ys, xs = np.mgrid[0:SIGN_H, 0:SIGN_W]
+    h, w = cov.shape
+    ys, xs = np.mgrid[0:h, 0:w]
     # the note's 84 px diagonal spread over the sign's own
-    t = (xs + ys) / float(SIGN_W + SIGN_H) * 0.95 + 0.02
+    t = (xs + ys) / float(w + h) * 0.95 + 0.02
     rgb = coef[0][None, None, :] + t[..., None] * coef[1][None, None, :]
     return np.concatenate([rgb, 255 * cov[..., None]], -1)
+
+
+def film(hi):
+    """Videos' sign at hi's points (neo_icons.py Hi): whether each is in the film, between its holes and
+    its frame, and whether in the frame; whether in the play sign in it"""
+    from neo_icons import sd_box, sd_round_poly
+    w, h = FILM_W, FILM_H
+    X, Y = hi.X, hi.Y
+    ink = sd_box(X, Y, 1, 1, w - 1, h - 1, 6) < 0
+    for i in range(6):
+        x = 4 + (w - 8) / 6 * (i + 0.5)
+        for y in (8.5, h - 8.5):
+            ink &= sd_box(X, Y, x - 3.4, y - 2.8, x + 3.4, y + 2.8, 1.2) >= 0
+    frame = sd_box(X, Y, 7, 16, w - 7, h - 16, 2.5) < 0
+    cx, cy, s = w / 2, h / 2, 12.5
+    play = sd_round_poly(X, Y, [(cx - 0.62 * s, cy - s), (cx + 1.12 * s, cy), (cx - 0.62 * s, cy + s)], 1.6) < 0
+    return ink & ~frame, frame, play
+
+
+def modern_film(note_path):
+    from neo_icons import Hi
+    hi = Hi(FILM_W, FILM_H, pad=0)
+    ink, _, play = film(hi)
+    return modern_sign(note_path, hi.down((ink | play).astype(float)))
+
+
+def neo_film():
+    from neo_icons import Hi, flat
+    hi = Hi(FILM_W, FILM_H, pad=0)
+    ink, frame, play = film(hi)
+    return flat(hi, ink | play, frame)[0]
 
 
 def ink_sign(cov, col):
@@ -485,7 +524,9 @@ def classic(natural_earth):
 
 def modern(dark):
     out = folder('modern', dark)
-    write_bmp32(os.path.join(out, SHUFFLE), modern_shuffle(os.path.join(out, 'Note Pane.bmp')))
+    note = os.path.join(out, 'Note Pane.bmp')
+    write_bmp32(os.path.join(out, SHUFFLE), modern_sign(note, shuffle_cov()))
+    write_bmp32(os.path.join(out, VIDEOS), modern_film(note))
     if not dark:
         for _, name, a in shadow('modern', 40):
             write_bmp32(os.path.join(out, name), a)
@@ -495,6 +536,7 @@ def neo(dark):
     out = folder('neo', dark)
     look = 'Neo-Dark' if dark else 'Neo'
     write_sign(os.path.join(out, SHUFFLE), neo_shuffle(), look)
+    write_sign(os.path.join(out, VIDEOS), neo_film(), look)
     if not dark:
         for _, name, a in shadow('neo', 40):
             write_bmp32(os.path.join(out, name), a)

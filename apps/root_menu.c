@@ -97,6 +97,9 @@
 #include "music_search.h"
 #include "listening_history.h"
 #include "history_screen.h"
+#ifdef HAVE_VIDEOS_MENU
+#include "videos_screen.h"
+#endif
 #include "smart_mix.h"
 #include "album_years.h"
 #include "list_covers.h"
@@ -1295,6 +1298,14 @@ static int photos(void *param)
 }
 #endif
 
+#ifdef HAVE_VIDEOS_MENU
+static int videos(void *param)
+{
+    (void)param;
+    return videos_screen();
+}
+#endif
+
 static int load_bmarks(void* param)
 {
     (void)param;
@@ -1363,6 +1374,9 @@ static const struct root_items items[] = {
     [GO_TO_HISTORY] = { history_screen_item, NULL, NULL },
 #endif
     [GO_TO_SMART_MIXES] = { smart_mixes_screen, NULL, NULL },
+#endif
+#ifdef HAVE_VIDEOS_MENU
+    [GO_TO_VIDEOS] = { videos, NULL, NULL },
 #endif
 
 };
@@ -1452,6 +1466,10 @@ MENUITEM_RETURNVALUE(extras_item, ID2P(LANG_EXTRAS), GO_TO_EXTRAS,
                         item_callback, Icon_Plugin);
 #ifdef HAVE_PHOTOS_MENU
 MENUITEM_RETURNVALUE(photos_item, ID2P(LANG_PHOTOS), GO_TO_PHOTOS,
+                        item_callback, Icon_Plugin);
+#endif
+#ifdef HAVE_VIDEOS_MENU
+MENUITEM_RETURNVALUE(videos_item, ID2P(LANG_VIDEOS), GO_TO_VIDEOS,
                         item_callback, Icon_Plugin);
 #endif
 
@@ -1545,6 +1563,9 @@ static struct menu_table menu_table[] = {
 #ifdef HAVE_PHOTOS_MENU
     { "photos", &photos_item },
 #endif
+#ifdef HAVE_VIDEOS_MENU
+    { "videos", &videos_item },
+#endif
     { "system_menu", &system_menu_ },
     { "shortcuts", &shortcut_menu },
 };
@@ -1624,7 +1645,11 @@ void root_menu_set_default(void* setting, void* defaultval)
 #ifdef HAVE_TAGCACHE
     char order[] = "bookmarks, database, cover_flow, search, smart_mixes, playlists, artists, "
                    "albums, compilations, songs, podcasts, genres, composers, "
-                   "audiobooks, photos, extras, radio, settings, shuffle_songs, "
+                   "audiobooks, "
+#ifdef HAVE_VIDEOS_MENU
+                   "videos, "
+#endif
+                   "photos, extras, radio, settings, shuffle_songs, "
                    "shuffle, sleep, turn_off, wps";
 #else
     char order[] = "bookmarks, database, photos, extras, radio, settings, shuffle_songs, shuffle, wps";
@@ -1692,6 +1717,10 @@ static bool main_menu_has(const struct menu_item_ex *item)
 #endif
     if (item == &turn_off_root_item)
         return global_settings.main_menu_turn_off;
+#ifdef HAVE_VIDEOS_MENU
+    if (item == &videos_item)
+        return global_settings.main_menu_videos;
+#endif
     if (item == &smart_mixes_item)
         return global_settings.main_menu_smart_mixes
                && tagtree_has_section(LANG_SMART_MIXES);
@@ -1997,6 +2026,9 @@ static int root_menu_setup_screens(void)
         new_screen = global_settings.start_in_screen - 2;
 
     if (new_screen >= NUM_ITEMS || new_screen == GO_TO_PHOTOS ||
+#ifdef HAVE_VIDEOS_MENU
+        new_screen == GO_TO_VIDEOS ||
+#endif
         (new_screen == GO_TO_WPS && global_status.resume_index == -1))
         new_screen = GO_TO_ROOT;
 #ifdef HAVE_TAGCACHE

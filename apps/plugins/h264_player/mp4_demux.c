@@ -51,6 +51,10 @@
 
 #include <string.h>
 
+/* Audio packets, or chunks of uncompressed audio. A damaged file with one
+ * size for all packets can claim any number of them. */
+#define MP4_MAX_AUDIO   600000u
+
 /* --- Simple fd-based stream I/O --- */
 
 struct mp4_stream {
@@ -406,6 +410,9 @@ static bool read_chunk_stsd_video(struct mp4_parse_ctx *ctx, size_t chunk_len)
         /* Only the first entry is played */
         if (i == 0)
             ctx->trak_format = format;
+        if (format == MAKEFOURCC('d','r','m','i')
+            || format == MAKEFOURCC('e','n','c','v'))
+            ctx->res->is_protected = true;
         if (i == 0 && (format == MAKEFOURCC('a','v','c','1')
             || format == MAKEFOURCC('a','v','c','3')
             || format == MAKEFOURCC('m','p','4','v')))
@@ -1853,6 +1860,8 @@ static void survey_trak(struct mp4_parse_ctx *ctx)
 
     if (!video && !ctx->in_audio_trak)
         return;
+    if (video && ctx->trak_enabled)
+        ctx->res->has_video = true;
     if (!ctx->trak_supported)
     {
         if (!video)
@@ -2286,7 +2295,7 @@ static void put_bytes(struct header_writer *w, uint32_t value, unsigned n)
     while (n--)
     {
         if (w->buf && w->pos < w->cap)
-            w->buf[w->pos] = value >> (8 * n);
+            w->buf[w->pos] = n < 4 ? value >> (8 * n) : 0;
         w->pos++;
     }
 }
@@ -2608,13 +2617,16 @@ static bool audio_index(struct mp4_parse_ctx *ctx, uint8_t *buf,
      * as long but for the last one */
     bool opus = res->audio_format == MAKEFOURCC('O','p','u','s');
     const uint8_t *c = res->audio_codecdata;
-    uint32_t header = mpeg ? 0 : block ? pcm_header(ctx, NULL, NULL, 0) :
+    const bool too_long = entries > MP4_MAX_AUDIO;
+    uint32_t header = mpeg || too_long ? 0 :
+                      block ? pcm_header(ctx, NULL, NULL, 0) :
                       flac ? res->audio_codecdata_len :
                       opus ? opus_header(ctx, NULL, 0) :
                       audio_header(ctx, NULL, NULL, 0);
     struct mp4v_audio_packet *p = (void *)buf;
 
-    if (!res->audio_num_samples || table + header > UINT32_MAX / 2 ||
+    if (!res->audio_num_samples || too_long ||
+        table + header > UINT32_MAX / 2 ||
         (flac && !steady_frames(ctx, c[8] << 8 | c[9])) ||
         (opus && (!ctx->audio_timescale ||
                   !steady_frames(ctx, (uint64_t)ctx->a_delta * 48000 /

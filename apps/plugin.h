@@ -1345,7 +1345,15 @@ struct plugin_api {
     bool (*tagcache_track_merged)(int idx_id);
 #endif
 #ifdef HAVE_HW_VIDEO_DECODER
+#ifdef HAVE_LCD_SLEEP
     bool (*lcd_active)(void);
+#endif
+    /* The volume as its bar shows it (misc.h). */
+    int (*volume_percent)(void);
+    /* As button_clear_queue(), but system events and releases stay. */
+    void (*button_clear_pressed)(void);
+    /* A message that a system event ends, left in the queue (splash.h). */
+    void (*splash_until_event)(int ticks, const char *str);
 #endif
 };
 

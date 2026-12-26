@@ -11,9 +11,9 @@
 # the pane by the row selected, as Classic (7G)'s: Settings' disk, Extras'
 # clock, Photos' slideshow (the grille and their count without it), the
 # radio, Music's slideshow (the grille and the library's songs without its
-# pictures), Shuffle Songs; any other row the song playing, or the grille
-# and the library's songs
-%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|%Vd(floor)%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(stopped)>|%Vd(floor)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(floor)%Vd(grille)%Vd(stopped)|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%Vd(floor)%Vd(grille)%Vd(stopped)|%Vd(floor)%Vd(grille)%Vd(stopped)>>>
+# pictures), Shuffle Songs, Videos (the grille and their count); any other
+# row the song playing, or the grille and the library's songs
+%?LW<|%?LS<%Vd(floor)%Vd(ring)%Vd(about)|%Vd(floor)%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(grille)%Vd(photocaption)>|%Vd(floor)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(floor)%Vd(grille)%Vd(stopped)>|%Vd(floor)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%Vd(floor)%Vd(grille)%Vd(videocaption)|%?mp<%Vd(floor)%Vd(grille)%Vd(stopped)|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%?C<%Vd(floor)%Vd(shadow)%Vd(sa)%Vd(np)|%Vd(floor)%Vd(grille)%Vd(npnote)%Vd(np)>|%Vd(floor)%Vd(grille)%Vd(stopped)|%Vd(floor)%Vd(grille)%Vd(stopped)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # grille and the library's songs until its first is read; for Photos,
@@ -149,6 +149,9 @@
 # under it
 %Vl(photocaption,162,185,156,15,2)%Vf(9C9A9C)%Vb(292829)
 %ac%nP
+# Videos: the grille, and their count or "No Videos" under it
+%Vl(videocaption,162,185,156,15,2)%Vf(9C9A9C)%Vb(292829)
+%ac%nV
 # nothing playing: the speaker's grille punched in the floor, and under
 # it the library's songs; npnote, empty and under the grille, shows with
 # it only for a song playing without a cover: Why No Cover's place

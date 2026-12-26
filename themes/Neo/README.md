@@ -40,7 +40,8 @@ Neo is calm and airy:
   beside Extras the time in large digits with the date; beside Shuffle Songs
   the shuffle sign with the iPod's name and the number of songs; beside
   Settings the disk's use as a ring in the colour, with the free space and the
-  disk's size; beside Photos the photos as Music's pictures; beside the others the
+  disk's size; beside Photos the photos as Music's pictures; beside the
+  classic's Videos a frame of film and their number; beside the others the
   song playing, its cover of 96 px in a soft shadow (none in the dark version)
   with its title, artist and album, or without a cover the note; with nothing
   playing the note and the number of songs.
@@ -298,8 +299,8 @@ Pillow), before it:
 
     python3 themes/tools/neo_icons.py <export> <new export>
 
-The large sign of the Video's pane's Shuffle Songs (`Shuffle Pane.bmp`) and
-the song's cover's shadow (`Cover Shadow *.bmp`) are made by
+The large signs of the Video's pane's Shuffle Songs (`Shuffle Pane.bmp`) and
+Videos (`Videos Pane.bmp`) and the song's cover's shadow (`Cover Shadow *.bmp`) are made by
 `make_pane_art.py`, which needs numpy and Pillow; `make_neo_theme.py` takes
 their places from it, and those of the time and date beside Extras.
 
@@ -329,7 +330,7 @@ changed there, that Neo's skins use. What they draw is in
 | `%ks` | The speed a podcast or an audiobook plays at, as "1.25×"; nothing at normal speed. |
 | `%kc`, `%kn`, `%kt` | The chapter's name, its number ("Chapter 2") and the number of chapters. |
 | `%Lf(label)` | True when the screen's title fits the viewport of that label in its font. A longer title is given another place by it. |
-| `%LS` | Which main menu row with a pane of its own is selected: Settings, Extras, Photos, or none of them. |
+| `%LS` | Which main menu row with a pane of its own is selected: Settings, Extras, Photos, Videos, or none of them. |
 | `%LW` | True when a screen takes the whole width, with no pane beside it. |
 | `%mw` | Now Playing's view: normal, scrubber, large cover, lyrics, rating or speed. |
 | `%nc` | Rounds the viewport's corners as the theme rounds a cover there (`UI_METRIC_COVER_RADIUS`). In Now Playing a viewport of the size of a `%Cr` cover stands for that cover: what it shows, with its images, is drawn as the cover is, with its reflection, turned with Angled Cover. Its images are drawn only when the viewport is drawn whole, not at the updates between. |
@@ -338,6 +339,7 @@ changed there, that Neo's skins use. What they draw is in
 | `%nP` | The number of photos, or "No Photos"; as a condition, whether there are any. |
 | `%nR` | The disk's use as a ring in the middle of the viewport, drawn by the firmware. |
 | `%ns` | The number of songs in the library ("3 Songs"). |
+| `%nV` | The number of videos, or "No Videos"; as a condition, whether there are any. |
 | `%nv` | The volume as text: "Volume: 62%", or "Volume: 62/80%" with a limit set. |
 | `%nw(1)`, `%nw(2)` | The title on two lines, broken at a space; the second ends in an ellipsis if the title is longer. Never scrolled. |
 | `%nW(label)` | True when the title takes both lines in the viewport of that label. |

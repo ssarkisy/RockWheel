@@ -172,6 +172,7 @@ static const struct tag_info legal_tags[] =
     /* the library's song count, "3 Songs" */
     TAG(SKIN_TOKEN_DB_SONG_COUNT,         "ns", "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_PHOTOS_CAPTION,        "nP", "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_VIDEOS_CAPTION,        "nV", "", SKIN_REFRESH_DYNAMIC),
     /* the format and bitrate of the track, at the top left of the viewport */
     TAG(SKIN_TOKEN_FORMAT_BITRATE,        "fB", "", SKIN_REFRESH_STATIC),
     TAG(SKIN_TOKEN_DEVICE_NAME,           "nn", "", SKIN_REFRESH_DYNAMIC),

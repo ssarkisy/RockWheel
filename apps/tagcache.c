@@ -101,6 +101,9 @@
 #include "lang.h"
 #include "eeprom_settings.h"
 #include "itunesdb.h"
+#ifdef HAVE_VIDEOS_MENU
+#include "video_library.h"
+#endif
 #include "album_years.h"
 #include "synced_covers.h"
 #ifndef __PCTOOL__
@@ -6614,6 +6617,10 @@ static void NO_INLINE add_tagcache(char *path, unsigned long mtime,
         DB_LOG("info", "not in iTunesDB");
         return;
     }
+#ifdef HAVE_VIDEOS_MENU
+    if (!ret && !outside && video_library_has(hash))
+        return;
+#endif
     if (!ret)
     {
 #ifdef TAGCACHE_READ_WATCH
@@ -16612,6 +16619,30 @@ static int sync_import(void)
     return tracks;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+static int video_out(const char *path, struct tagcache_runtime *rt, void *data)
+{
+    (void)rt; (void)data;
+    return probe_file_format(path) == AFMT_MP4_AAC && itunesdb_synced_path(path)
+           && video_library_has(itunesdb_path_hash(path)) ? -1 : 0;
+}
+
+/* The videos that firmware without their list had as songs go from the
+   database once, at the boot that has made it; after a sync its import's pass
+   does it, unless iTunesDB wasn't read whole. */
+static void videos_take_out(void)
+{
+    if (!video_library_songs_left())
+        return;
+    const int32_t from = tagcache_get_commitid();
+    if (!tagcache_update_runtime(video_out, NULL))
+        return;
+    if (tagcache_get_commitid() != from)
+        itunesdb_imported_recommitted(from, tagcache_get_commitid());
+    video_library_songs_out();
+}
+#endif
+
 /* Imports Finder's covers again without a sync, with the database's memory if
    short: loaded again at once, or without load only its room taken back and
    the load left to the idle thread (tagcache_ram_pending()), as before USB
@@ -17343,6 +17374,10 @@ static void tagcache_thread(void)
        (tagtree_buffer_event()). */
     if (!tc_stat.ready || !tc_stat.readyvalid)
         tagcache_commit_finalize();
+#ifdef HAVE_VIDEOS_MENU
+    if (!sync_found)
+        videos_take_out();
+#endif
 #ifdef HAVE_TC_RAMCACHE
     /* After Finder's playlists alone, in memory before the screen goes, as
        after the sort: Updating Library's smart playlists and lists go by it.
@@ -17562,6 +17597,9 @@ static void tagcache_thread(void)
                     /* in memory again for the steps after, as the
                        fingerprint's check wants it */
                     ram_room_back("counts", true);
+#ifdef HAVE_VIDEOS_MENU
+                    videos_take_out();
+#endif
                     /* and those of Finder's songs iTunesDB still lists */
                     if (!unchanged)
                         check_synced_files();
@@ -18088,6 +18126,9 @@ void tagcache_init(void)
     }
     if (sync_found || !itunesdb_gains_ready() || !itunesdb_sort_ready()
         || !itunesdb_flags_ready() || !itunesdb_notes_ready()
+#ifdef HAVE_VIDEOS_MENU
+        || !video_library_ready() || video_library_songs_left()
+#endif
 #ifdef ITUNESDB_HAVE_ART
         || !itunesdb_large_art_ready() || itunesdb_art_orphaned()
 #endif

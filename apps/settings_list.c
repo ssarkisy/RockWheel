@@ -3490,6 +3490,10 @@ const struct settings_list settings[] = {
                   "main menu turn off", NULL),
     OFFON_SETTING(0, main_menu_smart_mixes, LANG_SMART_MIXES, false,
                   "main menu smart mixes", NULL),
+#ifdef HAVE_VIDEOS_MENU
+    OFFON_SETTING(0, main_menu_videos, LANG_VIDEOS, true,
+                  "main menu videos", NULL),
+#endif
 #endif
     /* Now Playing Menu: all rows on at first */
     OFFON_SETTING(0, wps_menu_show[WPS_MENU_COVER_FLOW], LANG_COVER_FLOW, true,

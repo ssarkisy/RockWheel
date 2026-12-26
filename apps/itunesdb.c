@@ -77,6 +77,9 @@
 #include "smart_playlists.h"
 #include "library_playlists.h"
 #include "album_copyright.h"
+#ifdef HAVE_VIDEOS_MENU
+#include "video_library.h"
+#endif
 
 /* core_alloc(), and once more after the dircache is built if that fails: the
    build takes all the free memory for a while at boot, and an import then
@@ -161,8 +164,18 @@ static bool memory_short;
 /* media types, which a track can have more than one of */
 #define MEDIA_PODCAST   0x04
 #define MEDIA_AUDIOBOOK 0x08
-/* a movie, a music video or a TV show, which Rockbox can't play */
-#define MEDIA_VIDEO     (0x02 | 0x20 | 0x40)
+/* a movie, a music video or a TV show: in none of the playlists */
+#define MEDIA_MUSIC_VIDEO 0x20
+#define MEDIA_TV_SHOW   0x40
+#define MEDIA_VIDEO     (0x02 | MEDIA_MUSIC_VIDEO | MEDIA_TV_SHOW)
+/* Those that aren't the database's but a list's of their own
+   (video_library.h). Without the list a video named .mp4 is a song there, by
+   its sound, as files of that name can be. */
+#ifdef HAVE_VIDEOS_MENU
+#define MEDIA_OWN_LIST  MEDIA_VIDEO
+#else
+#define MEDIA_OWN_LIST  0
+#endif
 
 /* A track with a cover but, in a database without image ids, only its 64-bit
    dbid, by which ArtworkDB's image names it; find_image() gives it the image's
@@ -1212,7 +1225,7 @@ static void metadata_room(int tracks)
    scan: the old one, or 0, for one with no record. */
 static void new_track_metadata(struct track *t, off_t end, bool explicit)
 {
-    if (!meta.digesting)
+    if (!meta.digesting || (t->st.media & MEDIA_OWN_LIST))
         return;
     const uint64_t *hashes = meta.known_handle > 0 ?
                              core_get_data(meta.known_handle) : NULL;
@@ -1904,6 +1917,63 @@ static off_t read_track(off_t pos, off_t end, struct track *track)
     return !track->st.hash ? 0 : notes_at ? notes_at : subtitle_at;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+/* Gives the list of videos the track read from the mhit at pos. */
+static void note_video(off_t pos, off_t end, const struct track *track)
+{
+    static char title[256], group[256];
+    const unsigned char *p = db_record(pos, "mhit", 12);
+    if (!p || !track->path)
+        return;
+    const uint32_t header_len = le32(p + 4);
+    p = db_get(pos, MIN(header_len, 220));
+    if (!p)
+        return;
+    const int mhods = le32(p + 12);
+    const uint8_t media = track->st.media;
+    struct video_source v = {
+        .kind = media & MEDIA_TV_SHOW ? VIDEO_TV_SHOW
+                : media & MEDIA_MUSIC_VIDEO ? VIDEO_MUSIC_VIDEO
+                : media & MEDIA_PODCAST ? VIDEO_PODCAST : VIDEO_MOVIE,
+        .path = db.pool + track->path, .title = title, .group = group,
+        .hash = track->st.hash, .length = le32(p + 40),
+        .date = track->released >= RELEASED_DATE ? track->released : 0,
+        .season = header_len >= 220 ? le32(p + 212) : 0,
+        .episode = header_len >= 220 ? le32(p + 216) : 0,
+    };
+    off_t title_at = 0, album_at = 0, artist_at = 0, show_at = 0;
+    off_t child = next_record(pos, header_len, end);
+    for (int i = 0; i < mhods; i++)
+    {
+        p = db_record(child, "mhod", 16);
+        const off_t next = p ? record_end(child, p, end) : -1;
+        if (next < 0)
+            break;
+        const uint32_t type = le32(p + 12);
+        off_t *at = type == 1 ? &title_at : type == 3 ? &album_at
+                    : type == 4 ? &artist_at : type == 31 ? &show_at : NULL;
+        if (at && mhod_filled(child))
+            *at = child;
+        child = next;
+    }
+    off_t group_at = 0;
+    if (v.kind == VIDEO_TV_SHOW)
+        group_at = show_at ? show_at : album_at ? album_at : artist_at;
+    else if (v.kind == VIDEO_PODCAST)
+        group_at = album_at ? album_at : artist_at;
+    else if (v.kind == VIDEO_MUSIC_VIDEO)
+        group_at = artist_at;
+    if (!group_at || !mhod_text(group_at, group, sizeof(group), NULL))
+        group[0] = '\0';
+    if (!title_at || !mhod_text(title_at, title, sizeof(title), NULL))
+    {
+        const char *slash = strrchr(v.path, '/');
+        strmemccpy(title, slash ? slash + 1 : v.path, sizeof(title));
+    }
+    video_library_add(&v);
+}
+#endif
+
 /* how far itunesdb_import_tracks() has read, for its progress screen: the
    tracks are the first half and the covers the second */
 static volatile int *read_done, *read_total;
@@ -1938,6 +2008,10 @@ static bool read_tracks(off_t list, off_t end)
         /* Its notes go to their file last, as its place in iTunesDB, which
            shares their field, isn't asked for again. */
         track->notes_end = notes_put(read_track(pos, next, track));
+#ifdef HAVE_VIDEOS_MENU
+        if (track->st.media & MEDIA_VIDEO)
+            note_video(pos, next, track);
+#endif
         pos = next;
         /* Reading on would be for nothing: db_load() fails for the memory. */
         if (db.pool_short)
@@ -3433,7 +3507,7 @@ static void write_tags_pending(void)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
         /* a path twice, as in a damaged iTunesDB: once */
-        if (t->st.hash && (i == 0
+        if (t->st.hash && !(t->st.media & MEDIA_OWN_LIST) && (i == 0
                            || db.tracks[db.by_hash[i - 1]].st.hash != t->st.hash))
             hdr.count++;
     }
@@ -3443,7 +3517,7 @@ static void write_tags_pending(void)
     for (int i = 0; i < db.count; i++)
     {
         const struct track *t = &db.tracks[db.by_hash[i]];
-        if (!t->st.hash || (i > 0
+        if (!t->st.hash || (t->st.media & MEDIA_OWN_LIST) || (i > 0
                             && db.tracks[db.by_hash[i - 1]].st.hash == t->st.hash))
             continue;
         const struct tags_entry e = { t->st.hash, t->digest, 0 };
@@ -3728,6 +3802,9 @@ static bool pending_is_imported(void)
         && was.commitid == tagcache_get_commitid()
         && was.pass == IMPORT_PASS && was.dates_sum == pend.hdr.dates_sum;
     close(fd);
+#ifdef HAVE_VIDEOS_MENU
+    ok = ok && !video_library_songs_left();
+#endif
     if (!ok)
         return false;
 
@@ -4112,7 +4189,7 @@ static int update_entry(const char *path, struct tagcache_runtime *rt,
     (void)data;
     const uint64_t hash = itunesdb_path_hash(path);
     const struct state_entry *t = find_pending(hash);
-    if (!t)
+    if (!t || (t->media & MEDIA_OWN_LIST))
     {
         /* Finder renames and removes the files in its folder as it syncs, so
            one that iTunesDB doesn't list is left from an older sync. This is
@@ -4618,7 +4695,12 @@ static void import_counts(void)
                 remove(UNSENT_FILE);
             /* One that couldn't read all of iTunesDB has removed nothing. */
             if (pend.hdr.complete)
+            {
                 note_imported();
+#ifdef HAVE_VIDEOS_MENU
+                video_library_songs_out();
+#endif
+            }
         }
         else
             health_note("import not completed: %s", !go ?
@@ -16633,6 +16715,9 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
     copyrights_writing = db_stamp(&stamp_size, &stamp_mtime);
     if (copyrights_writing)
         album_copyright_finder_begin(stamp_size, stamp_mtime);
+#ifdef HAVE_VIDEOS_MENU
+    video_library_begin();
+#endif
     bool loaded = db_load();
     /* What it would write is left as it was, for the next import: the iTunesDB
        stays new to the state (itunesdb_changed()). */
@@ -16728,7 +16813,13 @@ int itunesdb_import_tracks(bool synced, bool (*room)(void),
 #endif
     }
     flags_import_end();
+#ifdef HAVE_VIDEOS_MENU
+    const bool videos_whole = db.complete;
+#endif
     db_unload();
+#ifdef HAVE_VIDEOS_MENU
+    video_library_end(loaded, videos_whole, db_size, db_mtime);
+#endif
     import_room = NULL;
     covers_short = art_short && synced && room;
     itunesdb_load_tracks();
@@ -16886,6 +16977,10 @@ bool itunesdb_load_tracks(void)
     /* And the notes of podcasts, audiobooks and songs (NOTES_VERSION). */
     if (!itunesdb_notes_ready())
         return false;
+#ifdef HAVE_VIDEOS_MENU
+    if (!video_library_ready())
+        return false;
+#endif
     if (flags_index.handle > 0 || !db_stamp(&size, &mtime))
         return true;
     /* None with flags, from this iTunesDB? */

@@ -35,14 +35,16 @@ allow, in Inter, iClassic Square's fonts:
   - Photos: the photos one after another, as Music's pictures, black while
     one is read; with none to come the icon and their count, or the icon
     and "No Photos";
+  - Videos, on the iPod classic: a strip of film and their count, or "No
+    Videos";
   - Extras: a map with a clock face whose hands show the time, and the date;
   - Radio: the radio's icon, its sign and the frequency under it;
   - Settings: the iPod's name, the logo, the disk's bar and its free space;
   - Shuffle Songs: its icon and the count of songs;
   - while music plays, on the other rows: the cover over its shadow, the
     song, the artist and the album.
-  Music's own menu has the same pane, and Photos' own menu its photos the
-  same way, an album's own from its first.
+  Music's and Videos' own menus have the same pane, and Photos' own menu its
+  photos the same way, an album's own from its first.
 - Going into a list from beside the pane, the list slides in over the pane
   and the menu moves aside, as stock's. Cover Flow opens from Music as
   stock's: the menu leaves to the left and the pane to the right, with the
@@ -162,7 +164,8 @@ list's shadow over it. Rebuild the firmware after they change.
 
 The pictures are drawn by `classic7g_art.py` (the title bar, its signs, the
 bars), `classic7g_note.py`, `classic7g_photos.py`, `classic7g_radio.py`,
-`classic7g_shuffle.py`, `classic7g_extras.py` and `classic7g_settings.py`
+`classic7g_shuffle.py`, `classic7g_videos.py`, `classic7g_extras.py` and
+`classic7g_settings.py`
 (the panes' icons, the radio's pictures, the clock, Brightness's and About's
 screens), from shapes and gradients written there as
 numbers. The places and the tones were measured on a stock iPod classic's

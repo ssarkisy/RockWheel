@@ -446,7 +446,7 @@ def sign_cov(theme):
 
 def modern(dark):
     out = folder('modern', dark)
-    art.write_bmp32(os.path.join(out, SHUFFLE), art.modern_shuffle(os.path.join(out, 'Note Pane.bmp')))
+    art.write_bmp32(os.path.join(out, SHUFFLE), art.modern_sign(os.path.join(out, 'Note Pane.bmp'), art.shuffle_cov()))
 
 
 def neo(dark):

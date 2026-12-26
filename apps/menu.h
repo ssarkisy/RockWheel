@@ -147,10 +147,11 @@ enum menu_panel {
     MENU_PANEL_EXTRAS,
     MENU_PANEL_PHOTOS,
     MENU_PANEL_RADIO,   /* a skin of four options shows its last, the music's */
-    /* Music and Shuffle Songs: a skin of five options shows its last for
-       them, as for a row without a panel */
+    /* Music, Shuffle Songs and Videos: a skin of five options shows its last
+       for them, as for a row without a panel */
     MENU_PANEL_MUSIC,
     MENU_PANEL_SHUFFLE,
+    MENU_PANEL_VIDEOS,
     MENU_PANEL_NONE,
 };
 enum menu_panel menu_selected_panel(void);

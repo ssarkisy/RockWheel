@@ -399,9 +399,9 @@ SBS = """\
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
 # Photos' slideshow (their mark and count without it), the radio, Music's
 # slideshow (the note and the library's songs without its pictures),
-# Shuffle Songs; any other row the song playing, or the note and the
+# Shuffle Songs, Videos; any other row the song playing, or the note and the
 # library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%Vd(surface)%Vd(videos)%Vd(videocaption)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read. Photos in the main
@@ -447,6 +447,13 @@ SBS = """\
 %xd(I)
 %Vl(photocaption,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
 %ac%nP
+# Videos: a frame of film in the same paint, and their count or "No Videos"
+%xl(film,Videos Pane.bmp,0,0)
+%xG(film)
+%Vl(videos,{videos_x},{videos_y},{videos_w},{videos_h},-)%Vb(SURFACE)
+%xd(film)
+%Vl(videocaption,160,160,160,15,2)%Vf(DENSE)%Vb(SURFACE)
+%ac%nV
 # nothing playing: the note, and under it the library's songs. The note is
 # flat, drawn in the large signs' paint (%xG), the selected row's colour,
 # which takes the theme's tone as the surfaces do
@@ -917,10 +924,12 @@ def sbs_text(dark):
                 half_vps=half_vps, long_vps=long_vps, stopped=stopped, playing=playing,
                 pane_7g=pane_vps, margin=MARGIN, text_y=TEXT_Y,
                 status=STATUS, list_top=LIST_TOP, list_rows=LIST_ROWS, half_w=HALF_W,
-                # No Photos' mark standing on the note's foot, as their captions share a row
+                # Photos' mark and Videos' standing on the note's foot, as their captions share a row
                 photos_x=240 - photos[0] // 2,
                 photos_y=104 - note[1] // 2 + note[1] - photos[1],
                 photos_w=photos[0], photos_h=photos[1],
+                videos_x=art.FILM_X, videos_y=104 - note[1] // 2 + note[1] - art.FILM_H,
+                videos_w=art.FILM_W, videos_h=art.FILM_H,
                 note_x=240 - note[0] // 2, note_y=104 - note[1] // 2,
                 note_w=note[0], note_h=note[1])
 

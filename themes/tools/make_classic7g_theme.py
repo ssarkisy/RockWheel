@@ -22,8 +22,9 @@ draw (classic7g_settings.py).
 The places and colours are measured on a stock iPod classic's screens with
 2.0.5 (the radio pane's partly on photos of its screen); the drawings are ours
 (classic7g_art.py and the pane's icons, classic7g_note.py, classic7g_photos.py,
-classic7g_radio.py, classic7g_shuffle.py, classic7g_extras.py and Now
-Playing's signs, classic7g_np.py). The Settings pane's logo is the one of
+classic7g_radio.py, classic7g_shuffle.py, classic7g_videos.py,
+classic7g_extras.py and Now Playing's signs, classic7g_np.py). The Settings
+pane's logo is the one of
 themes/iClassic-Square's About Backdrop.bmp, moved onto this pane's ground,
 and so is About's (About Logo.bmp), at stock's size on About's ground: on a
 branch whose themes/iClassic-Square has the neutral picture, run it again
@@ -73,6 +74,7 @@ import classic7g_photos as PHOTOS  # noqa: E402
 import classic7g_radio as RADIO  # noqa: E402
 import classic7g_settings as SETTINGS  # noqa: E402
 import classic7g_shuffle as SHUFFLE  # noqa: E402
+import classic7g_videos as VIDEOS  # noqa: E402
 import make_classic5g_theme as C5  # noqa: E402
 import make_dark_theme as MD  # noqa: E402
 import make_pane_art_220x176 as P220  # noqa: E402
@@ -496,7 +498,8 @@ def extras_picture(natural_earth):
 
 def pane_pictures(natural_earth):
     """the pane's pictures; returns the logo's place and the cover's shadow's parts"""
-    for name, mod in (('Note Icon.bmp', NOTE), ('Photos Icon.bmp', PHOTOS), ('Radio Icon.bmp', RADIO)):
+    for name, mod in (('Note Icon.bmp', NOTE), ('Photos Icon.bmp', PHOTOS), ('Videos Icon.bmp', VIDEOS),
+                      ('Radio Icon.bmp', RADIO)):
         part, x0, y0 = boxed(mod.paint, mod.BOX)
         write16(name, part, x0, y0)
     part, x0, y0 = boxed(lambda g: SHUFFLE.paint(g, SHUFFLE.params()), SHUFFLE.BOX)
@@ -694,6 +697,10 @@ def pane_lines():
             '# with none to come the icon and their count; or the icon and "No Photos"',
             '%xl(I,Photos Icon.bmp,0,0)', '%%Vl(nophotos,%d,%d,%d,%d,-)' % (px0, py0, px1 - px0, py1 - py0),
             '%xd(I)', text_vp('photocaption', 166, 167, 148, LIST, 1, PANE_TEXT), '%ac%nP']
+    vx0, vy0, vx1, vy1 = VIDEOS.BOX
+    out += ['# Videos: the strip of film, and their count or "No Videos"',
+            '%xl(film,Videos Icon.bmp,0,0)', '%%Vl(videos,%d,%d,%d,%d,-)' % (vx0, vy0, vx1 - vx0, vy1 - vy0),
+            '%xd(film)', text_vp('videocaption', 166, 167, 148, LIST, 1, PANE_TEXT), '%ac%nV']
     # Shuffle Songs: the iPod's name over the icon, the library's songs under it
     sx0, sy0, sx1, sy1 = SHUFFLE.BOX
     out += ['# Shuffle Songs: the iPod\'s name (Settings\' viewport) over the icon, the songs under it',
@@ -742,13 +749,14 @@ DAY = '%?cd<' + '|'.join(str(d) for d in list(range(2, 32)) + [1]) + '>'
 NP_PANE = '%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>'
 RADIO_PANE = '%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)'
 # by the row (%LS): Settings, Extras, Photos (its slideshow, or without it the icon and the count), Radio, Music
-# (its slideshow, or without a picture the note and the library's songs), Shuffle Songs; any other row the song
-# playing, or the note and the library's songs
+# (its slideshow, or without a picture the note and the library's songs), Shuffle Songs, Videos (the classic
+# alone has the row); any other row the song playing, or the note and the library's songs
+VIDEOS_PANE = '|%Vd(videos)%Vd(videocaption)'
 PANE_CHOICE = ('%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)'
                '|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)>|%Vd(nophotos)%Vd(photocaption)>|'
                + RADIO_PANE +
                '|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)'
-               '|%?mp<%Vd(note)%Vd(count)|' + '|'.join([NP_PANE] * 6) + '|' + RADIO_PANE + '|' + RADIO_PANE +
+               + VIDEOS_PANE + '|%?mp<%Vd(note)%Vd(count)|' + '|'.join([NP_PANE] * 6) + '|' + RADIO_PANE + '|' + RADIO_PANE +
                '>>>')
 # Time in Title: the time in the title's place 2 s after the screen's name (title_time.c), 12 hours as stock's
 # "7:17 PM": the hour unpadded, %cl as a conditional giving the hour
@@ -1323,8 +1331,8 @@ def hint_h():
 # The dark look, by make_dark_theme.py's rule. Its pictures that are the light one's: the main menu's pane, dark
 # in both, as make_dark_theme.py keeps a pane (list_backdrop()), the radio's on its own dark title bar and band,
 # About's logo on its ground, which is stock's in both, and the scrubber's knob, which reads on both
-DARK_SAME = ['Note Icon.bmp', 'Photos Icon.bmp', 'Radio Icon.bmp', 'Radio Sign.bmp', 'Shuffle Pane.bmp',
-             'Settings Logo.bmp', 'About Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp',
+DARK_SAME = ['Note Icon.bmp', 'Photos Icon.bmp', 'Videos Icon.bmp', 'Radio Icon.bmp', 'Radio Sign.bmp',
+             'Shuffle Pane.bmp', 'Settings Logo.bmp', 'About Logo.bmp', 'Disk Track.bmp', 'Disk Fill.bmp', 'Extras.bmp',
              'Cover Shadow Top.bmp', 'Cover Shadow Left.bmp', 'Cover Shadow Right.bmp', 'Cover Shadow Foot.bmp',
              'Radio Battery.bmp', 'Radio Status.bmp', 'Scrub Knob.bmp'] + list(RADIO_VOLUME)
 # the radio's ground dimmed as make_dark_theme.py dims a radio's (RADIO: B4BB8E to 4C5238)
@@ -1736,7 +1744,7 @@ def photo_sbs(places):
              '%%Fl(2,%s.fnt,512)' % TITLE_FONT,
              '%%Fl(3,%s.fnt,512)' % LEVEL_FONT,
              '%?LW<%VI(wide)' + bar_choice('w', W) + '|%VI(half)' + bar_choice('h', PANE) + '>',
-             PANE_CHOICE.replace('%Vd(radiosign)', ''),
+             PANE_CHOICE.replace('%Vd(radiosign)', '').replace(VIDEOS_PANE, ''),
              '%%Vi(wide,0,%d,%d,%d,1)%%Vf(000000)%%Vb(FFFFFF)' % (BAR, W, H - BAR),
              '%%Vi(half,0,%d,%d,%d,1)%%Vf(000000)%%Vb(FFFFFF)' % (BAR, PANE, H - BAR),
              '%XW(Wide Backdrop.bmp)']

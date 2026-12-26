@@ -1855,6 +1855,10 @@ static enum menu_panel item_panel(const struct menu_item_ex *menu, int selected)
             return MENU_PANEL_MUSIC;
         case GO_TO_SHUFFLE_SONGS:
             return MENU_PANEL_SHUFFLE;
+#ifdef HAVE_VIDEOS_MENU
+        case GO_TO_VIDEOS:
+            return MENU_PANEL_VIDEOS;
+#endif
         default:
             return MENU_PANEL_NONE;
     }

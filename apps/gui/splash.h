@@ -42,6 +42,12 @@ extern void splashf(int ticks, const char *fmt, ...) ATTRIBUTE_PRINTF(2, 3);
  */
 #define splash(__ticks, __str) splashf(__ticks, __str)
 
+#ifdef HAVE_HW_VIDEO_DECODER
+/* As splash(), but a system event ends it at once and stays queued for the
+   screen after it. Keys pressed meanwhile are dropped. */
+extern void splash_until_event(int ticks, const char *str);
+#endif
+
 /* The next change of activity keeps the splashes' size, which it otherwise
    resets, so that the next one covers the last: for a screen opened over a
    splash without being drawn, as a plugin with the theme left on over

@@ -387,9 +387,9 @@ SBS = """\
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
 # Photos' slideshow (their mark and count without it), the radio, Music's
 # slideshow (the note and the library's songs without its pictures),
-# Shuffle Songs; any other row the song playing, or the note and the
+# Shuffle Songs, Videos; any other row the song playing, or the note and the
 # library's songs
-%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|{playing}>>
+%?LW<|%?LS<%Vd(pane)%Vd(ring)%Vd(about)|%Vd(pane)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(nophotos)%Vd(photocaption)>|%Vd(pane)%Vd(radiopane)|%?LP<%Vd(slideshow)|{stopped}>|%Vd(pane)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%Vd(pane)%Vd(videos)%Vd(videocaption)|{playing}>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read. Photos in the main
@@ -432,6 +432,12 @@ SBS = """\
 %xd(I)
 %Vl(photocaption,{caption_x},{nophotos_y},{caption_w},14,4)%Vf(SMALL)%Vb(PANE)
 %ac%nP
+# Videos: a frame of film in the note's colours, and their count or "No Videos"
+%xl(film,Videos Pane.bmp,0,0)
+%Vl(videos,{videos_x},{videos_y},{videos_w},{videos_h},-)%Vb(PANE)
+%xd(film)
+%Vl(videocaption,{caption_x},{novideos_y},{caption_w},14,4)%Vf(SMALL)%Vb(PANE)
+%ac%nV
 %Vl(pane,{split},0,1,240,-)%Vb(COLUMN)
 # nothing playing: the note, and under it the library's songs
 %xl(O,Note Pane.bmp,0,0)
@@ -870,6 +876,7 @@ def sbs(dark=False):
     # the ring is drawn a row inside its box of 80
     ring_y, free_y = block(78, CELL_18_SEMIBOLD, CELL_14, 21)
     photos_y, nophotos_y = block(photos[1], CELL_14)
+    videos_y, novideos_y = block(art.FILM_H, CELL_14)
     note_y, stopped_y = block(note[1], CELL_14)
     return fill(SBS, images=images(), vps=vps, wideline=wideline, halfline=halfline,
                 vpsh=vpsh,
@@ -881,6 +888,8 @@ def sbs(dark=False):
                 pane_gap=PANE_GAP, ring_y=ring_y - 1, free_y=free_y, total_y=free_y + 21,
                 photos_x=centre - photos[0] // 2, photos_y=photos_y, nophotos_y=nophotos_y,
                 photos_w=photos[0], photos_h=photos[1],
+                videos_x=art.FILM_X, videos_y=videos_y, novideos_y=novideos_y,
+                videos_w=art.FILM_W, videos_h=art.FILM_H,
                 note_x=centre - note[0] // 2, note_y=note_y,
                 stopped_y=stopped_y,
                 note_w=note[0], note_h=note[1])

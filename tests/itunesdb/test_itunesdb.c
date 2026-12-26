@@ -23,7 +23,8 @@
    index of covers and its records of the tracks' tags, then the iPod's name.
    Each of make_itunesdb.py's cases is an iPod's folder, read in a process of
    its own, so that each starts as at boot and a crash or a hang is that
-   case's. A case must give what its "expect" says, and every one, whole or
+   case's. The import lists the videos too, as the classic's does. A case must
+   give what its "expect" says, and every one, whole or
    damaged, must pass without a sanitizer error and within its time. */
 
 #include <stdio.h>
@@ -89,14 +90,40 @@ static struct {
 } short_mem;
 static int short_core_alloc(size_t size);
 #define core_alloc(size) short_core_alloc(size)
+/* video_library.c's core_alloc() refused, and its list not written whole, as
+   with the disk full, though a file of the header alone is */
+static struct {
+    bool no_memory, no_room;
+} videos_fail;
+
+/* The list of videos is the classic's alone, and the tests are built as the
+   iPod Video. */
+#ifndef HAVE_VIDEOS_MENU
+#define HAVE_VIDEOS_MENU
+#endif
 /* The iPod's file offsets have 32 bits (firmware/libc/include/sys/types.h),
    so itunesdb.c's own arithmetic on them wraps as it does there, and a length
    that leads back to an earlier record does so here too. The headers above
    are read with the Mac's 64. */
 #define off_t int32_t
 #include "itunesdb.c"
+#undef core_alloc
+#define core_alloc(size) (videos_fail.no_memory ? -1 : core_alloc(size))
+#define fw_close(w, ok) fw_close(w, (ok) && !videos_fail.no_room)
+#define cmp_hash cmp_video_hash /* itunesdb.c has its own */
+#include "video_library.c"
+#undef cmp_hash
+#undef fw_close
 #undef off_t
 #undef core_alloc
+
+/* metadata.c's, by the names the list asks about */
+unsigned int probe_file_format(const char *filename)
+{
+    const char *dot = strrchr(filename, '.');
+    return dot && (!strcasecmp(dot, ".mp4") || !strcasecmp(dot, ".m4a")) ?
+           AFMT_MP4_AAC : AFMT_UNKNOWN;
+}
 
 /* the room load_old_playlists() asks for, by the capacities it sets first */
 static size_t old_lists_room(void)
@@ -157,7 +184,7 @@ static const char *const outcome_names[] = {
 #define META_FIELDS 8
 /* a case's expectations, -1 or "" for none */
 static struct {
-    int tracks, loaded, complete, paths, covers, shows;
+    int tracks, loaded, complete, paths, covers, shows, videos;
     int absent[4], nabsent;
     char name[256];
     struct {
@@ -191,7 +218,7 @@ static void read_expect(const char *dir)
     char path[MAX_PATH * 2], line[2048];
     memset(&want, 0, sizeof(want));
     want.tracks = want.loaded = want.complete = want.paths = want.covers
-        = want.shows = -1;
+        = want.shows = want.videos = -1;
     snprintf(path, sizeof(path), "%s/expect", dir);
     FILE *f = fopen(path, "r");
     if (!f)
@@ -216,6 +243,8 @@ static void read_expect(const char *dir)
             want.covers = atoi(arg);
         else if (!strcmp(line, "shows"))
             want.shows = atoi(arg);
+        else if (!strcmp(line, "videos"))
+            want.videos = atoi(arg);
         else if (!strcmp(line, "absent") && want.nabsent < 4)
             want.absent[want.nabsent++] = atoi(arg);
         else if (!strcmp(line, "name"))
@@ -657,6 +686,55 @@ static void check_memory(void)
     CHECK(file_bytes("/Playlists/Road Trip.m3u8", after) > 0);
 }
 
+static int videos_listed(void)
+{
+    static uint32_t buf[4096];
+    struct video_list list;
+    video_library_load(&list, buf, sizeof(buf));
+    return list.count;
+}
+
+/* The whole list a sync's import made, by the imports after it. */
+static void check_videos(void)
+{
+    struct state_header h = { STATE_MAGIC, STATE_VERSION };
+    volatile int done = 0, total = 0;
+    /* no list before: the database may have them as songs */
+    CHECK(video_library_songs_left());
+
+    /* The next import knows of none left only by a whole list of the iTunesDB
+       that the last import went through. */
+    for (int older = 0; older < 2; older++)
+    {
+        video_library_songs_out();
+        CHECK(itunesdb_stamp(&h.db_size, &h.db_mtime));
+        h.db_mtime -= older;
+        CHECK(whole_file_write(STATE_FILE, &h, sizeof(h)));
+        itunesdb_import_tracks(true, NULL, &done, &total);
+        CHECK_EQ(video_library_songs_left(), older);
+        CHECK_EQ(videos_listed(), 3);
+    }
+
+    /* With no memory for it or no room on the disk it is ready with none, and
+       not whole: the import after it can't go by it. */
+    h.db_mtime++;
+    CHECK(whole_file_write(STATE_FILE, &h, sizeof(h)));
+    for (int i = 0; i < 2; i++)
+    {
+        videos_fail.no_memory = i == 0;
+        videos_fail.no_room = i == 1;
+        CHECK_EQ(itunesdb_import_tracks(true, NULL, &done, &total), 7);
+        CHECK(video_library_ready());
+        CHECK_EQ(videos_listed(), 0);
+        CHECK(!video_library_songs_left());
+        videos_fail.no_memory = videos_fail.no_room = false;
+        itunesdb_import_tracks(true, NULL, &done, &total);
+        CHECK_EQ(videos_listed(), 3);
+        CHECK(video_library_songs_left());
+        video_library_songs_out();
+    }
+}
+
 static int run_case(const char *dir, const char *name)
 {
     char log[MAX_PATH * 2];
@@ -775,6 +853,12 @@ static int run_case(const char *dir, const char *name)
         check_digest(i);
     if (want.tracks >= 0)
         CHECK_EQ(count, want.tracks);
+    /* An iTunesDB that was read has its list, also if not all of it was: else
+       each boot would import it again. */
+    if (loaded)
+        CHECK(video_library_ready());
+    if (want.videos >= 0)
+        CHECK_EQ(videos_listed(), want.videos);
     if (want.covers >= 0)
         CHECK_EQ(itunesdb_art_count(), want.covers);
     for (int i = 0; i < want.nplaylists; i++)
@@ -815,6 +899,8 @@ static int run_case(const char *dir, const char *name)
         check_whole_flags();
     if (!strcmp(name, "memory"))
         check_memory();
+    if (!strcmp(name, "videos"))
+        check_videos();
 
     /* The name, as the main menu shows it, goes last, as a loop there would
        leave the rest unread. */

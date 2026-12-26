@@ -47,7 +47,11 @@
 /* An ALAC frame of 4096 stereo 24-bit samples needs up to 24.6 KiB */
 #define AUDIO_FILE_BUFFER_SIZE 32768
 #define AUDIO_PCM_FRAMES       1024
-#define AUDIO_START_BUFFER_MS  1000
+/* The sound starts with this much decoded, more than the codec can be held
+ * up for: on a hard disk by a read of the video's, then its own, each a seek
+ * and maybe another to the FAT, with pictures drawn between them, as threads
+ * only switch where they wait. That is about 250 ms at the longest. */
+#define AUDIO_START_BUFFER_MS  400
 /* libm4a's sample_offset_t stores a uint32_t sample and file offset. Keep a
  * normal CODEC_SIZE of headroom after the complete Apple chunk map. */
 #define AUDIO_CHUNK_LOOKUP_ENTRY_SIZE (2u * sizeof(uint32_t))
@@ -484,6 +488,7 @@ static size_t audio_read_filebuf(void *destination, size_t size)
     return done;
 }
 
+/* As the firmware's: NULL at the file's end, which aac.codec ends at. */
 static void *audio_request_buffer(size_t *real_size, size_t requested)
 {
     size_t available;
@@ -494,7 +499,7 @@ static void *audio_request_buffer(size_t *real_size, size_t requested)
     if (video_ci.curpos >= audio_file_size)
     {
         *real_size = 0;
-        return audio_file_buffer;
+        return NULL;
     }
 
     remaining = audio_file_size - video_ci.curpos;
@@ -512,7 +517,7 @@ static void *audio_request_buffer(size_t *real_size, size_t requested)
         if (!audio_refill(video_ci.curpos))
         {
             *real_size = 0;
-            return audio_file_buffer;
+            return NULL;
         }
     }
     in_buffer = (size_t)(video_ci.curpos - audio_file_buffer_offset);
@@ -526,7 +531,7 @@ static void *audio_request_buffer(size_t *real_size, size_t requested)
         if (!audio_refill(video_ci.curpos))
         {
             *real_size = 0;
-            return audio_file_buffer;
+            return NULL;
         }
         in_buffer = 0;
         available = audio_file_buffer_length;
@@ -646,7 +651,23 @@ static int32_t audio_sample_value(const void *channel, int index)
     }
 }
 
-/* Write silence; a long silence is ready to play like decoded audio */
+/* Write to the ring. A full one waits to be played from: the sound is ready
+ * with less than AUDIO_START_BUFFER_MS at a high rate, and with nothing
+ * decoded in a long silence. */
+static int audio_ring_write(const int16_t *pcm, int frames)
+{
+    int written = video_pcm_write(pcm, frames);
+
+    if (!written)
+    {
+        audio_is_ready = true;
+        rb->sleep(1);
+    }
+    return written;
+}
+
+/* Silence alone doesn't make the sound ready: the codec may still have to
+ * be loaded. */
 static void audio_write_silence(uint64_t frames)
 {
     rb->memset(audio_pcm, 0, sizeof(audio_pcm));
@@ -656,14 +677,7 @@ static void audio_write_silence(uint64_t frames)
             rb->sleep(1);
         if (audio_action == CODEC_ACTION_HALT)
             break;
-        int written = video_pcm_write(audio_pcm,
-                                      MIN(frames, AUDIO_PCM_FRAMES));
-        frames -= written;
-        if (video_pcm_buffered_samples() >=
-            audio_sample_rate * AUDIO_START_BUFFER_MS / 1000)
-            audio_is_ready = true;
-        if (!written)
-            rb->sleep(1);
+        frames -= audio_ring_write(audio_pcm, MIN(frames, AUDIO_PCM_FRAMES));
     }
 }
 
@@ -750,18 +764,10 @@ static void audio_pcm_insert(const void *channel1, const void *channel2,
         }
         while (written < frames && audio_action != CODEC_ACTION_HALT)
         {
-            int amount;
-
             while (audio_paused && audio_action != CODEC_ACTION_HALT)
                 rb->sleep(1);
-            amount = video_pcm_write(audio_pcm + written * 2,
-                                     frames - written);
-            if (amount == 0)
-            {
-                rb->sleep(1);
-                continue;
-            }
-            written += amount;
+            written += audio_ring_write(audio_pcm + written * 2,
+                                        frames - written);
         }
         consumed += frames;
         if (!audio_is_ready && audio_sample_rate > 0 &&
@@ -1069,7 +1075,7 @@ int video_audio_init(const char *filepath,
     return 0;
 }
 
-void video_audio_play(void)
+static void audio_codec_start(void)
 {
     if (!audio_initialized || audio_is_playing)
         return;
@@ -1138,7 +1144,7 @@ void video_audio_seek(uint32_t target_ms)
         audio_padding_frames = 0;
     }
     video_pcm_flush(target_ms, audio_sample_rate);
-    video_audio_play();
+    audio_codec_start();
     audio_paused = was_paused;
 }
 

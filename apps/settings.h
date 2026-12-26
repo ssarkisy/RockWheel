@@ -1440,6 +1440,11 @@ struct user_settings
        turns it Off at the next boot */
     bool overclock;
 #endif
+#ifdef HAVE_VIDEOS_MENU
+    /* Settings > Main Menu > Videos: the videos Finder synced
+       (videos_screen.h); On at first, as Photos */
+    bool main_menu_videos;
+#endif
 };
 
 /* The most times the hint of where Sort By is shows (sort_by_hints), and that

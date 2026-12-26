@@ -13,9 +13,9 @@
 # the pane by the row selected, as Classic (7G)'s: Settings, Extras' clock,
 # Photos' slideshow (their mark and count without it), the radio, Music's
 # slideshow (the note and the library's songs without its pictures),
-# Shuffle Songs; any other row the song playing, or the note and the
+# Shuffle Songs, Videos; any other row the song playing, or the note and the
 # library's songs
-%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(surface)%Vd(note)%Vd(stopped)>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%?mp<%Vd(surface)%Vd(note)%Vd(stopped)|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%Vd(surface)%Vd(note)%Vd(stopped)|%Vd(surface)%Vd(note)%Vd(stopped)>>>
+%?LW<|%?LS<%Vd(surface)%Vd(ring)%Vd(about)|%Vd(surface)%Vd(panetime)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(nophotos)%Vd(photocaption)>|%Vd(surface)%Vd(radiopane)|%?LP<%Vd(slideshow)|%Vd(surface)%Vd(note)%Vd(stopped)>|%Vd(surface)%Vd(shuficon)%Vd(shufname)%Vd(shufcount)|%Vd(surface)%Vd(videos)%Vd(videocaption)|%?mp<%Vd(surface)%Vd(note)%Vd(stopped)|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%?C<%Vd(surface)%Vd(sa)%Vd(np)|%Vd(surface)%Vd(npnote)%Vd(np)>|%Vd(surface)%Vd(note)%Vd(stopped)|%Vd(surface)%Vd(note)%Vd(stopped)>>>
 # Music, and its menu: the albums' pictures one after another, drawn by the
 # firmware into the viewport labelled slideshow (menu_slideshow.c); the
 # note and the library's songs until its first is read. Photos in the main
@@ -154,6 +154,13 @@
 %xd(I)
 %Vl(photocaption,160,160,160,15,2)%Vf(B5B2A5)%Vb(312C29)
 %ac%nP
+# Videos: a frame of film in the same paint, and their count or "No Videos"
+%xl(film,Videos Pane.bmp,0,0)
+%xG(film)
+%Vl(videos,196,76,88,70,-)%Vb(312C29)
+%xd(film)
+%Vl(videocaption,160,160,160,15,2)%Vf(B5B2A5)%Vb(312C29)
+%ac%nV
 # nothing playing: the note, and under it the library's songs. The note is
 # flat, drawn in the large signs' paint (%xG), the selected row's colour,
 # which takes the theme's tone as the surfaces do

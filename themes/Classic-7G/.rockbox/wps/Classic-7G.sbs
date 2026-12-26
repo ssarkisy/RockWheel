@@ -10,7 +10,7 @@
 %Fl(2,17-Inter-Bold.fnt,512)
 %Fl(3,14-Inter-Bold.fnt,512)
 %?LW<%VI(wide)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnw)%Vd(lkpnw)|%Vd(tpnw)>%Vd(moonpw)|%?mh<%Vd(tkpw)%Vd(lkpw)|%Vd(tpw)>>%Vd(levelw)%?if(%mp, =, 8)<%Vd(radiopw)|%Vd(playpw)>|%?nN<%?mh<%Vd(tknw)%Vd(lknw)|%Vd(tnw)>%Vd(moonw)|%?mh<%Vd(tkw)%Vd(lkw)|%Vd(tw)>>%?if(%mp, =, 8)<%Vd(radiow)|%Vd(playw)>>%Vd(batw)|%VI(half)%?St(battery percentage)<%?nN<%?mh<%Vd(tkpnh)%Vd(lkpnh)|%Vd(tpnh)>%Vd(moonph)|%?mh<%Vd(tkph)%Vd(lkph)|%Vd(tph)>>%Vd(levelh)%?if(%mp, =, 8)<%Vd(radioph)|%Vd(playph)>|%?nN<%?mh<%Vd(tknh)%Vd(lknh)|%Vd(tnh)>%Vd(moonh)|%?mh<%Vd(tkh)%Vd(lkh)|%Vd(th)>>%?if(%mp, =, 8)<%Vd(radioh)|%Vd(playh)>>%Vd(bath)>
-%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)>>>
+%?LW<|%?LS<%Vd(name)%Vd(logo)%Vd(disk)%Vd(free)|%Vd(paneclock)%Vd(date)|%?nP<%?LP<%Vd(slideshow)|%Vd(nophotos)%Vd(photocaption)>|%Vd(nophotos)%Vd(photocaption)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%?LP<%Vd(slideshow)|%Vd(note)%Vd(count)>|%Vd(name)%Vd(shuffleicon)%Vd(shufflecount)|%Vd(videos)%Vd(videocaption)|%?mp<%Vd(note)%Vd(count)|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%?C<%Vd(shadow)%Vd(a)%Vd(np)|%Vd(npnote)%Vd(note)%Vd(np)>|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)|%Vd(radioicon)%Vd(radiosign)%Vd(radiofreq)>>>
 %Vi(wide,0,20,320,220,1)%Vf(000000)%Vb(FFFFFF)
 %Vi(half,0,20,160,220,1)%Vf(000000)%Vb(FFFFFF)
 %XW(Wide Backdrop.bmp)
@@ -132,6 +132,12 @@
 %xd(I)
 %Vl(photocaption,166,161,148,24,1)%Vf(ffffff)
 %ac%nP
+# Videos: the strip of film, and their count or "No Videos"
+%xl(film,Videos Icon.bmp,0,0)
+%Vl(videos,188,52,100,104,-)
+%xd(film)
+%Vl(videocaption,166,161,148,24,1)%Vf(ffffff)
+%ac%nV
 # Shuffle Songs: the iPod's name (Settings' viewport) over the icon, the songs under it
 %xl(shuffle,Shuffle Pane.bmp,0,0)
 %Vl(shuffleicon,199,80,96,70,-)

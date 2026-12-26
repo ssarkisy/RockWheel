@@ -45,6 +45,7 @@
 #include "lang.h"
 #include "misc.h"
 #include "photos_panel.h"
+#include "video_library.h"
 #include "led.h"
 #include "peakmeter.h"
 #include "splash.h"
@@ -2028,6 +2029,20 @@ const char *get_token_value(struct gui_wps *gwps,
                      LANG_PHOTO_COUNT_FEW, LANG_PHOTO_COUNT_MANY), photos);
             return buf;
         }
+#ifdef HAVE_VIDEOS_MENU
+        case SKIN_TOKEN_VIDEOS_CAPTION:
+        {
+            /* as Photos' */
+            const int videos = video_library_count();
+            if (intval)
+                *intval = videos > 0 ? 1 : 2;
+            if (videos <= 0)
+                return str(LANG_NO_VIDEOS);
+            snprintf(buf, buf_size, plural_str(videos, LANG_VIDEO_COUNT_ONE,
+                     LANG_VIDEO_COUNT_FEW, LANG_VIDEO_COUNT_MANY), videos);
+            return buf;
+        }
+#endif
         case SKIN_TOKEN_DISK_FREE:
         {
             /* In units of 1000, as the Mac shows the same disk */

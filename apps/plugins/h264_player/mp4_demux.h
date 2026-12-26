@@ -116,6 +116,10 @@ struct mp4v_demux_res {
      * and the file offset of its header */
     uint32_t fail_box;
     uint32_t fail_pos;
+    bool is_protected;      /* a video track is encrypted, as a purchase's */
+    bool has_video;         /* an enabled video track, supported or not: the
+                             * pictures of an audio file's chapters are in a
+                             * disabled one */
 
     /* Matroska (mkv_demux.c). The tracks may start at different times:
      * start_ms and audio_start_ms are their first presentations on the

@@ -10019,6 +10019,13 @@ static size_t date_text(long date, char *buf, size_t size)
     return year > 0 ? snprintf(buf, size, "%d", year) : 0;
 }
 
+#ifdef HAVE_VIDEOS_MENU
+size_t tagtree_date_text(long date, char *buf, size_t size)
+{
+    return date_text(date, buf, size);
+}
+#endif
+
 /* Makes a tag's text plain for a second line: the accent mark becomes space. */
 static void plain_text(char *text)
 {

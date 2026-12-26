@@ -4,4 +4,5 @@ video_frame.c
 video_audio.c
 video_pcm.c
 video_playback.c
+video_ui.c
 h264_player.c

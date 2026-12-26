@@ -100,6 +100,10 @@ history_screen.c
 #endif
 album_header.c
 album_copyright.c
+#ifdef HAVE_VIDEOS_MENU
+video_library.c
+videos_screen.c
+#endif
 list_covers.c
 artist_rows.c
 music_search.c

@@ -29,6 +29,7 @@ iPod's paths under it and a file "expect" of what reading it gives:
     absent <id>     no track read has this id
     covers <n>      the tracks whose covers ArtworkDB has, in the index made
     shows <n>       the podcast shows counted
+    videos <n>      the videos listed (video_library_load())
     name <text>     the iPod's name (itunesdb_device_name())
     playlist <file>\t<song>\t...  a playlist written, its songs in order
     unwritten <file>  no playlist written as this file
@@ -221,6 +222,18 @@ TRACKS = [
     (104, 'Episode 1', 'A Show', 'A Show',
      ':iPod_Control:Music:F03:AAAD.mp3', dict(media=4, played=2,
                                               bookmark=61000)),
+]
+
+
+# videos: a movie, an episode of a show and a music video, two of them named
+# as a song may be
+VIDEOS = [
+    (111, 'A Film', 'A Director', 'Films',
+     ':iPod_Control:Music:F04:AAAE.m4v', dict(media=2)),
+    (112, 'Pilot', 'A Series', 'A Series, Season 1',
+     ':iPod_Control:Music:F04:AAAF.mp4', dict(media=0x40)),
+    (113, 'A Clip', 'Test Band', 'Test Album',
+     ':iPod_Control:Music:F04:AAAG.mp4', dict(media=0x20)),
 ]
 
 
@@ -1083,6 +1096,15 @@ def main():
     case('paths-past-pool',
          itunesdb(tracks=long_path(TRACKS, 40, (101, 102, 103, 104))), art,
          ['tracks 4', 'complete 1', 'paths 4'])
+    # Videos, listed apart: all, and those read where a song's or a video's
+    # path is lost and iTunesDB so not read whole. The first again with no
+    # memory for the list and no room on the disk (check_videos()).
+    case('videos', itunesdb(tracks=TRACKS + VIDEOS), art,
+         ['tracks 7', 'complete 1', 'paths 7', 'videos 3'])
+    for name, lost, videos in (('song', 101, 3), ('video', 112, 2)):
+        case('videos-lost-' + name,
+             itunesdb(tracks=long_path(TRACKS + VIDEOS, 300, (lost,))),
+             art, ['tracks 7', 'complete 0', 'paths 6', 'videos %d' % videos])
     grown = [(1000 + i, 'Song %d' % i, 'Test Band', 'Test Album',
               ':iPod_Control:Music:F%02d:%s%04d.mp3'
               % (i % 50, 'L' * (150 if i >= 66 else 0), i), {})

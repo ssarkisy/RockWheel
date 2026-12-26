@@ -363,6 +363,11 @@ const char *tagtree_time_left(unsigned long elapsed, unsigned long length,
 /* Writes a time in minutes as the lists show it: "45 min", "6 h 12 min",
    "7 h"; 1 at least. Returns its length. */
 size_t tagtree_minutes_text(long minutes, char *buf, size_t size);
+#ifdef HAVE_VIDEOS_MENU
+/* Writes a tag_date as an episode's row shows it: "20 May", with the year if
+   it isn't the clock's. Returns its length, 0 for none. */
+size_t tagtree_date_text(long date, char *buf, size_t size);
+#endif
 /* True if the list made last has its rows' states, a show's episodes: each
    row's mark in a column before its name (enum line_mark): a dot for a new
    episode, a half dot for one begun, LINE_MARK_EMPTY for the rest;
