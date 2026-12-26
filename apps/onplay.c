@@ -1702,9 +1702,23 @@ static const struct {
 #endif
 };
 
-/* Returns the row's setting, -1 for an item that is not one of them. */
+bool onplay_offers_cover_flow(void)
+{
+#ifdef HAVE_PITCHCONTROL
+    return !audio_track_kind(audio_current_track());
+#else
+    return true;
+#endif
+}
+
+/* Returns the row's setting, 0 too for Cover Flow where it isn't offered, -1
+   for an item that is not one of them. */
 static int wps_row(const struct menu_item_ex *item)
 {
+#ifdef HAVE_TAGCACHE
+    if (item == &cover_flow_item && !onplay_offers_cover_flow())
+        return 0;
+#endif
     for (unsigned i = 0; i < ARRAYLEN(wps_rows); i++)
     {
         if (wps_rows[i].item == item)

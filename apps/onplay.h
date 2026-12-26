@@ -101,8 +101,12 @@ void onplay_set_title(const char *title);
 /* Offers Remove in the next menu, for a song of a playlist made on the
    iPod. */
 void onplay_set_removable(bool removable);
+/* Whether Now Playing leads to Cover Flow, by its menu's row and the hotkey:
+   not from a podcast or an audiobook, which has no album there. */
+bool onplay_offers_cover_flow(void);
 struct menu_item_ex;
-/* Whether a row of a menu is hidden by Settings > Now Playing Menu. */
+/* Whether a row of a menu is hidden by Settings > Now Playing Menu, or is
+   Cover Flow's where it isn't offered. */
 bool onplay_row_hidden(const struct menu_item_ex *menu, int i);
 /* With all of them hidden, held Select over Now Playing opens nothing. */
 bool onplay_wps_menu_empty(void);

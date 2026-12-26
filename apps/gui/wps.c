@@ -1863,7 +1863,8 @@ long gui_wps_show(void)
             {
                 hotkey = true;
                 int act = HK_CTX_GET(0, global_settings.context_wps);
-                if (act == HOTKEY_OFF)
+                if (act == HOTKEY_OFF
+                    || (act == HOTKEY_COVER_FLOW && !onplay_offers_cover_flow()))
                     break;
                 if (get_hotkey(act)->flags & HOTKEY_FLAG_NOSBS)
                 {
