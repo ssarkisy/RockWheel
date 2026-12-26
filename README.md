@@ -1,4 +1,4 @@
-![RockWheel 3.0.2 on iPod Photo, iPod Video and iPod classic](docs/images/banner-3.0.2.png)
+![RockWheel 3.1 on iPod Photo, iPod Video and iPod classic](docs/images/banner-3.1.png)
 
 <a href="https://github.com/sponsors/ssarkisy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsor-dark.svg"><img src="docs/images/sponsor-light.svg" alt="Sponsor" width="104" height="32"></picture></a> <a href="https://buymeacoffee.com/sarkisian"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/coffee-dark.svg"><img src="docs/images/coffee-light.svg" alt="Buy me a coffee" width="158" height="32"></picture></a>
 
@@ -7,7 +7,7 @@ RockWheel is free firmware for the iPod Video, iPod Photo and iPod classic.
 
 It feels like the iPod you remember. The main menu looks like Apple's and the click wheel works the same way. You can still sync with Finder or iTunes.
 
-You can play FLAC and other audio formats, follow the lyrics as a song plays and make smart playlists on the iPod. Every theme has a dark version.
+You can play FLAC and other audio formats, follow the lyrics as a song plays and make smart playlists on the iPod. The iPod Video and iPod classic also play the movies and TV shows you sync. Every theme has a dark version.
 
 RockWheel also brings Cover Flow to the iPod Video and iPod Photo. On both models, menus and Cover Flow respond quickly. Songs start quickly and covers load as you browse. Library updates and USB transfers are fast too.
 
@@ -121,7 +121,23 @@ You can play podcast episodes and audiobooks at up to twice the normal speed. So
 
 In Audiobooks, the books you've started appear first. You can see how much listening time is left in each one. Choose **Resume** to pick up where you left off, even if the book spans several files.
 
+If you like to fall asleep to a book, start it and set the Sleep Timer to **End of Chapter**. The iPod plays to the end of the chapter and goes to sleep. Press Play the next day to start the next chapter. This works for podcasts too.
+
 <img src="docs/screenshots/3.0/now-playing-episode.png" width="320" alt="A podcast episode playing at 1.5×, with its chapter and the time left"> <img src="docs/screenshots/3.0/audiobook.png" width="320" alt="An audiobook's screen with Resume and its parts">
+
+## Videos
+
+On the iPod Video and iPod classic, open **Videos** in the main menu to watch the movies, TV shows, music videos and video podcasts you sync with Finder or iTunes. Movies and shows have their covers beside them. A show with several seasons is divided by season.
+
+<img src="docs/screenshots/3.1/videos.png" width="320" alt="The Videos menu with Continue at the top and a film strip beside it"> <img src="docs/screenshots/3.1/movies.png" width="320" alt="Movies with their posters. Half dots mark the ones already started.">
+
+If you stop partway through a video, a half dot appears after its name. Below the name you can see how much you've watched. Choose **Continue** at the top of Videos to find everything you've started. The last one you watched comes first.
+
+The wheel changes the volume, as in Apple's firmware. Press Select to move through the video with the wheel instead. Hold Previous or Next to rewind or fast-forward. Press Previous to start over.
+
+RockWheel plays H.264 video in the Baseline profile up to level 3.0, with AAC sound. The picture can be up to 640 × 480 at 30 frames per second. Many videos made for these iPods are in this format. You can convert others on your computer. See [Videos](docs/advanced.md#videos) in the advanced guide.
+
+I've tested videos on a 5.5th-generation iPod Video and an iPod classic from late 2008. I haven't tried a 5th-generation iPod Video yet.
 
 ## Themes and Now Playing
 
@@ -173,7 +189,9 @@ Press Select and Menu together on almost any screen to open the **Control Center
 
 Menus are available in more than forty languages. Built-in fonts let you read song titles in Korean, Japanese, Chinese, Hebrew, Arabic and Thai.
 
-In Settings › Connections › USB, choose what happens when you connect the iPod to a computer. The options are Sync, Charge Only and Ask Every Time.
+In Settings › Connections › USB, choose what happens when you connect the iPod to a computer. The options are Sync, Charge Only, USB DAC and Ask Every Time.
+
+With **USB DAC**, your computer uses the iPod as its sound card. You hear the computer through the iPod's headphones, with the iPod's equalizer and effects. The wheel changes the volume. The iPod charges but doesn't sync. To sync once, hold any button as you connect the cable. This mode is for computers, so choose **Sync** before you connect the iPod to a car or dock. So far I've only tried USB DAC with a Mac.
 
 <img src="docs/screenshots/3.0/settings.png" width="320" alt="About and the Music section in Settings. Shuffle is selected with a short explanation below the list.">
 
@@ -235,14 +253,14 @@ RockWheel keeps Rockbox's audio formats and equalizer. You can still copy files 
 
 I compared the two on my iPod Video. With RockWheel, lists scroll more smoothly while music plays, the Songs list opens faster and covers appear sooner after a track change. How big the difference is depends on your iPod, its disk or card and the size of your library.
 
-RockWheel has five themes of its own. It still uses Rockbox plugins for Cover Flow, Photos, the clock, the calendar, the stopwatch and games.
+RockWheel has five themes of its own. It still uses Rockbox plugins for Cover Flow, Photos, video playback, the clock, the calendar, the stopwatch and games.
 
 ## Good to know
 
-- To start Apple's firmware, turn on Hold while the iPod starts up. This also works when the iPod restarts after an update. RockWheel doesn't play videos, so use Apple's firmware to watch them on the iPod Video or iPod classic.
+- To start Apple's firmware, turn on Hold while the iPod starts up. This also works when the iPod restarts after an update. On the iPod Video and iPod classic, use it for copy-protected movies and other videos RockWheel can't play.
 - Playlists you create on the iPod stay there, including On-The-Go playlists. Finder and iTunes don't import them.
 - The iPod remembers where you paused a podcast and which episodes you finished. This information doesn't sync to Podcasts on your Mac.
-- RockWheel plays DRM-free iTunes purchases. It can't play Apple Music downloads or copy-protected songs and audiobooks.
+- RockWheel plays DRM-free iTunes purchases. It can't play Apple Music downloads or copy-protected songs, audiobooks and videos.
 - If RockWheel detects a freeze, it shows you how to restart the iPod. Please send me the `crash.log` file named on that screen.
 - If your car has an AUX input, you can connect the iPod through its headphone jack or line out. See [Cars, docks and the Radio Remote](#cars-docks-and-the-radio-remote) for testing details and how to report a problem.
 - In emulator tests, the library held about 45,000 songs with 32 MB of memory (iPod Photo and 30 GB iPod Video) and about 120,000 with 64 MB (iPod classic and 60 or 80 GB iPod Video). Very long titles lower these estimates. Larger libraries still work, but the Songs list appears in sections.
@@ -365,7 +383,9 @@ Once the script has copied the firmware and ejected the iPod, sync as described 
 
 RockWheel is based on [Rockbox](https://www.rockbox.org).
 
-[PodBox](https://github.com/anthonyfletcher/podbox) provided bug fixes and assembly code for the ALAC and Ogg Vorbis decoders. Some of that code came through [AstraPod](https://github.com/gfhdhytghd/AstraPod). The equalizer editor uses PodBox's design and the same math to plot the curve. Some of the reliability improvements grew out of ideas from [ProkBox5g](https://github.com/prokbox/prokbox5g).
+[PodBox](https://github.com/anthonyfletcher/podbox) provided bug fixes and assembly code for the ALAC and Ogg Vorbis decoders. Some of that code came through [AstraPod](https://github.com/gfhdhytghd/AstraPod). The equalizer editor uses PodBox's design and the same math to plot the curve. USB DAC is based on Anthony Fletcher's code in PodBox. It also uses a fix from AstraPod and one that John Harvey wrote for Rockbox. The ideas for End of Chapter and Continue Watching came from PodBox too. Some of the reliability improvements grew out of ideas from [ProkBox5g](https://github.com/prokbox/prokbox5g).
+
+The iPod Video plays videos with a program that runs on its video chip. The program is based on prokopto-dev's work in ProkBox5g. RockWheel got it through PodBox. David Cormier, Viktor Krapivin and Vladislav Gavrya wrote Rockbox's video player and its video decoder for the iPod classic. RockWheel uses both.
 
 USB support for car stereos comes from David Codesido's [work on RockWheel](https://github.com/ssarkisy/RockWheel/pull/27). iPhone Mode uses PodBox's iAP2 code.
 
