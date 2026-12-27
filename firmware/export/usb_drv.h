@@ -103,6 +103,10 @@ void usb_drv_stall(int endpoint, bool stall,bool in);
 bool usb_drv_stalled(int endpoint,bool in);
 int usb_drv_send(int endpoint, void* ptr, int length);
 int usb_drv_send_nonblocking(int endpoint, void* ptr, int length);
+#ifdef CPU_PP502x
+/* an IN transfer the host has not collected is still the controller's */
+bool usb_drv_send_queued(int endpoint);
+#endif
 int usb_drv_recv_blocking(int endpoint, void* ptr, int length);
 int usb_drv_recv_nonblocking(int endpoint, void* ptr, int length);
 /* the status of a disk's transfer that an error ended, not the host
