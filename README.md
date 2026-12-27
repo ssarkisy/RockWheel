@@ -211,11 +211,11 @@ On the iPod Video, **Radio** appears in the main menu when you plug in Apple's R
 
 <img src="docs/screenshots/3.0/radio.png" width="320" alt="The radio at 101.9 MHz, with favorites marked on the dial"> <img src="docs/screenshots/3.0/car-setting.png" width="320" alt="Settings › Connections › Car with Standard (iAP), iPhone Mode (iAP 2) and USB Drive, and the hint for Standard">
 
-## Last.fm
+## Last.fm and ListenBrainz
 
-On a Mac or Windows PC, turn on **Send my plays to Last.fm** in the RockWheel desktop app and sign in once. Each time you connect the iPod to that computer, the app tells Last.fm which songs you played and when.
+On a Mac or Windows PC, turn on **Send my plays to Last.fm** or **Send my plays to ListenBrainz** in the RockWheel desktop app. Each time you connect the iPod to that computer, the app sends the songs you played and when. ListenBrainz also supports custom ListenBrainz-compatible server URLs, manual sending on Linux, and **Import History to iPod** to bring your past listens into Music › Listening History and Highlights.
 
-Last.fm only accepts plays from the past two weeks, so connect your iPod at least that often. RockWheel can only log plays when the iPod's clock is set. The app skips podcasts and audiobooks.
+Last.fm only accepts plays from the past two weeks, so connect your iPod at least that often if you use Last.fm (ListenBrainz accepts older plays too). RockWheel can only log plays when the iPod's clock is set. The app skips podcasts and audiobooks.
 
 ## Dark theme
 

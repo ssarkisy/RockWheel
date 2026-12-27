@@ -40,9 +40,10 @@
    written, with a note in health.log, and makes no report or snapshot
    (the screen: LANG_HISTORY_NOT_NOW); or, for a plays file, logs nothing
    for its year and leaves it out of the report, with no snapshot.
-   Nothing writes lastfm.dat: the RockWheel app imports no Last.fm
-   history, and the file is read only if it is there. A later format of it
-   would take a new name too (one of a higher version: Last.fm left out).
+   The firmware itself never writes lastfm.dat (the RockWheel app's
+   ListenBrainz history import writes it), and the file is read only if it
+   is there. A later format of it would take a new name too (one of a
+   higher version: left out).
    cut.dat, without a version (listening_history.c), is of a later format
    if longer, or if its last u32 is set: left alone the same way.
    - songs.dat "RWSG", head 32: count songs, crc; u32 bytes of

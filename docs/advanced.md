@@ -5,7 +5,7 @@ For a first install, follow the [installation instructions](../README.md#install
 | Topic | Shortcuts |
 | --- | --- |
 | A problem | [Connection or startup](#diagnostics-and-troubleshooting) · [Missing songs](#missing-songs) · [Covers](#covers) · [Logs](#reporting-a-problem) |
-| My library | [Linux sync](#sync-on-linux) · [Playlists and ratings](#playlists) · [Last.fm](#lastfm) · [Formats and EQ](#formats) · [Videos](#videos) |
+| My library | [Linux sync](#sync-on-linux) · [Playlists and ratings](#playlists) · [Last.fm and ListenBrainz](#lastfm-and-listenbrainz) · [Formats and EQ](#formats) · [Videos](#videos) |
 | Installation | [Script options](#script-options) · [Release files](#release-files-and-bootloaders) · [Manual install](#manual-installation) · [Removal](#removing-rockwheel) |
 | Reference | [Limits](#limits) · [Tested setups](#tested-setups) · [Build from source](#build-from-source) |
 
@@ -96,11 +96,13 @@ Ratings and play counts for sideloaded songs stay on the iPod. Moving or renamin
 
 If Music only shows whole stars on a Mac, quit Music, run `defaults write com.apple.Music allow-half-stars -bool TRUE` in Terminal and reopen Music.
 
-### Last.fm
+### Last.fm and ListenBrainz
 
 If plays are missing, check **Settings › Date & Time**. RockWheel skips plays when the clock isn't set. A song longer than 30 seconds counts once you've heard half of it or four minutes, whichever comes first. Podcasts and audiobooks don't count.
 
-Connect at least once every two weeks. Last.fm rejects older plays. The Last.fm helper on Mac and Windows uses the computer's time zone. On a Mac, keep the app in Applications. On Linux, use an uploader that reads `/.scrobbler.log`.
+For **Last.fm**, connect at least once every two weeks; Last.fm rejects older plays. For **ListenBrainz**, enter your User Token (and an optional custom server URL) in **Options › Send my plays to ListenBrainz**—ListenBrainz accepts older plays as well, and **Import History to iPod** writes your past listens to `.rockbox/history/lastfm.dat` so they appear in **Music › Listening History** and **Highlights** after you eject the iPod. When both services are turned on, the helper empties `/.scrobbler.log` only once both have received your plays.
+
+The background helper on Mac and Windows uses the computer's time zone. On a Mac, keep the app in Applications. On Linux, ListenBrainz supports manual **Send Now** and **Import History to iPod** directly in the app; for Last.fm on Linux, use an uploader that reads `/.scrobbler.log`.
 
 ### Formats
 
