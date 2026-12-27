@@ -3689,9 +3689,9 @@ const struct settings_list settings[] = {
        memory and builds a table. */
     CHOICE_SETTING(F_TEMPVAR|F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED,
                    car_mode, LANG_CAR, CAR_MODE_IAP, "car",
-                   "iap,iap2,usb drive", car_mode_setting, CAR_MODES,
+                   "iap,iap2,iphone only,usb drive", car_mode_setting, CAR_MODES,
                    ID2P(LANG_CAR_STANDARD), ID2P(LANG_CAR_IPHONE),
-                   ID2P(LANG_CAR_USB_DRIVE)),
+                   ID2P(LANG_CAR_IPHONE_ONLY), ID2P(LANG_CAR_USB_DRIVE)),
 #endif
 #ifdef HAVE_BATTERY_LEVEL_HOLD
     /* .resume.cfg's: the battery level shown at a power-off or a restart, to

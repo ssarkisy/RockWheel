@@ -240,6 +240,11 @@ static inline bool usb_is_dac(void)
 
 static inline void usb_configure_drivers(int for_state)
 {
+#ifdef HAVE_USB_IAP2
+    const bool car_only = usb_iap2_iphone_id() && !usb_is_dac();
+#else
+    const bool car_only = false;
+#endif
     switch(for_state)
     {
     case USB_POWERED:
@@ -250,11 +255,12 @@ static inline void usb_configure_drivers(int for_state)
 #ifdef USB_ENABLE_CHARGING_ONLY
         usb_core_enable_driver(USB_DRIVER_HID, false);
 #else
-        usb_core_enable_driver(USB_DRIVER_HID, !usb_is_dac());
+        usb_core_enable_driver(USB_DRIVER_HID, !usb_is_dac() && !car_only);
 #endif /* USB_ENABLE_CHARGING_ONLY */
 #endif /* USB_ENABLE_HID */
 #ifdef USB_ENABLE_SERIAL
-        usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial && !usb_is_dac());
+        usb_core_enable_driver(USB_DRIVER_SERIAL,
+                               usb_serial && !usb_is_dac() && !car_only);
 #endif
 #ifdef USB_ENABLE_AUDIO
         /* alone, in one configuration: Windows' driver for a device of
@@ -270,7 +276,7 @@ static inline void usb_configure_drivers(int for_state)
 #endif
 
 #ifdef USB_ENABLE_CHARGING_ONLY
-        usb_core_enable_driver(USB_DRIVER_CHARGING_ONLY, true);
+        usb_core_enable_driver(USB_DRIVER_CHARGING_ONLY, !car_only);
 #endif
 
         usb_attach();
@@ -279,13 +285,13 @@ static inline void usb_configure_drivers(int for_state)
 
     case USB_INSERTED:
 #ifdef USB_ENABLE_STORAGE
-        usb_core_enable_driver(USB_DRIVER_MASS_STORAGE, true);
+        usb_core_enable_driver(USB_DRIVER_MASS_STORAGE, !car_only);
 #endif
 #ifdef USB_ENABLE_HID
-        usb_core_enable_driver(USB_DRIVER_HID, usb_hid);
+        usb_core_enable_driver(USB_DRIVER_HID, usb_hid && !car_only);
 #endif
 #ifdef USB_ENABLE_SERIAL
-        usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial);
+        usb_core_enable_driver(USB_DRIVER_SERIAL, usb_serial && !car_only);
 #endif
 #ifdef USB_ENABLE_AUDIO
         usb_core_enable_driver(USB_DRIVER_AUDIO, false);
@@ -816,6 +822,10 @@ enum
     RECONNECT_FALLBACK,   /* USB Drive's host took no configuration, or
                              iAP's: the plain drive (usb_fallback.h), by
                              the USB thread itself */
+#ifdef HAVE_USB_IAP2
+    RECONNECT_IAP2_IPHONE,/* iAP2 car sent 0x53 without picking Config 2:
+                             reconnect with iPhone 0x12a8 on Config 1 */
+#endif
 #ifdef USB_DISK_NEEDS_MEMORY
     RECONNECT_NO_MEMORY,  /* none for the disk's buffers */
     RECONNECT_MEMORY_FREED,
@@ -977,6 +987,12 @@ static void usb_reconnect(int why)
             return;
         break;
 #endif
+#ifdef HAVE_USB_IAP2
+    case RECONNECT_IAP2_IPHONE:
+        if(!usb_host_present || usb_is_dac())
+            return;
+        break;
+#endif
     default:
         /* a host's first request sets usb_host_present (ARC detects by
            request): a charger's is never. The plain drive's host may be
@@ -1005,10 +1021,20 @@ static void usb_reconnect(int why)
 #endif
                            : USB_FALLBACK_SYNC);
 #endif
+#ifdef HAVE_USB_IAP2
+    if(why == RECONNECT_IAP2_IPHONE)
+        usb_iap2_take_iphone_fallback();
+    else if(why == RECONNECT_CAR)
+        usb_iap2_cable_out();
+#endif
     usb_stack_enable(false);
     usb_stay_off_bus();
 
-    if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK)
+    if(why != RECONNECT_CAR && why != RECONNECT_FALLBACK
+#ifdef HAVE_USB_IAP2
+       && why != RECONNECT_IAP2_IPHONE
+#endif
+       )
     {
         usb_power_only = usb_reconnect_charges(why);
         usb_charge_connection(usb_reconnect_reason(why));
@@ -1121,8 +1147,9 @@ static void usb_suspend_look(void)
 }
 #endif /* USB_DW_SUSPEND */
 
-#if defined(HAVE_USB_FALLBACK) || defined(USB_SILENT_RECONNECT) \
-    || defined(USB_DW_SUSPEND) || defined(USB_LOOKS_FOR_ADAPTER)
+#if defined(HAVE_USB_FALLBACK) || defined(HAVE_USB_IAP2) \
+    || defined(USB_SILENT_RECONNECT) || defined(USB_DW_SUSPEND) \
+    || defined(USB_LOOKS_FOR_ADAPTER)
 #define USB_THREAD_CLOCKS
 /* ticks the USB thread waits for its next event at most */
 static int usb_thread_wait(void)
@@ -1130,6 +1157,12 @@ static int usb_thread_wait(void)
     int wait = TIMEOUT_BLOCK;
 #ifdef HAVE_USB_FALLBACK
     wait = usb_fallback_wait();
+#endif
+#ifdef HAVE_USB_IAP2
+    const int iap2_wait = usb_iap2_fallback_wait();
+    if(iap2_wait != TIMEOUT_BLOCK
+       && (wait == TIMEOUT_BLOCK || iap2_wait < wait))
+        wait = iap2_wait;
 #endif
 #ifdef USB_SILENT_RECONNECT
     if(usb_silence_watched() && (wait == TIMEOUT_BLOCK || wait > SILENT_LOOK))
@@ -1322,6 +1355,7 @@ static void NORETURN_ATTR usb_thread(void)
 
             /* noted if the plain drive's, whose IDs go with the cable */
             usb_fallback_ended(USB_FALLBACK_UNPLUGGED);
+            usb_iap2_cable_out();
             if(usb_state == USB_POWERED || usb_state == USB_INSERTED)
                 usb_stop();
 
@@ -1393,6 +1427,10 @@ static void NORETURN_ATTR usb_thread(void)
            connection: then the plain drive's IDs. */
         if(usb_fallback_due())
             usb_reconnect(RECONNECT_FALLBACK);
+#endif
+#if defined(HAVE_USB_IAP2) && defined(HAVE_USB_RECONNECT)
+        if(usb_iap2_fallback_due())
+            usb_reconnect(RECONNECT_IAP2_IPHONE);
 #endif
 #ifdef USB_SILENT_RECONNECT
         usb_silence_look();

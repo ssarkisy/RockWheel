@@ -42,7 +42,13 @@
 #define HAVE_CAR_SETTING
 #endif
 /* its values, as config.cfg's "car" has them */
-enum { CAR_MODE_IAP, CAR_MODE_IAP2, CAR_MODE_USB_DRIVE, CAR_MODES };
+enum {
+    CAR_MODE_IAP,
+    CAR_MODE_IAP2,
+    CAR_MODE_IPHONE_ONLY,
+    CAR_MODE_USB_DRIVE,
+    CAR_MODES
+};
 
 #ifdef HAVE_USB_IAP2
 /* The largest JPEG of a song's own that an iPhone Mode car is sent as it is
@@ -98,6 +104,17 @@ bool iap2_library_update(bool (*go_on)(void), bool at_boot, bool shown);
 /* the USB stack's (usb_core.c), on the USB thread */
 bool usb_iap2_host_is_car(void);
 void usb_iap2_host_new(void);
+/* advertise bcdUSB 2.10 and the USB 2.0 Extension BOS descriptor */
+bool usb_iap2_bos_offered(void);
+/* present as iPhone (0x12a8, "iPhone") with Audio+HID alone on Config 1:
+ * either chosen manually (CAR_MODE_IPHONE_ONLY) or entered automatically
+ * after a car sent 0x53 without selecting Config 2 */
+bool usb_iap2_iphone_id(void);
+void usb_iap2_iap_configured(void);
+int usb_iap2_fallback_wait(void);
+bool usb_iap2_fallback_due(void);
+void usb_iap2_take_iphone_fallback(void);
+void usb_iap2_cable_out(void);
 /* the vendor request 0x53, answered: false to STALL it, as an iPod does */
 bool usb_iap2_vendor_request(struct usb_ctrlrequest *req, uint8_t *reqdata);
 /* configuration 2's name, or NULL */
@@ -138,6 +155,10 @@ void usb_iap2_sink_rate(unsigned long rate);
 void iap2_run_jobs(void);
 #else
 static inline bool usb_iap2_enabled(void) { return false; }
+static inline bool usb_iap2_bos_offered(void) { return false; }
+static inline bool usb_iap2_iphone_id(void) { return false; }
+static inline void usb_iap2_iap_configured(void) { }
+static inline void usb_iap2_cable_out(void) { }
 static inline bool usb_car_usb_drive(void) { return false; }
 static inline bool usb_iap_answers(void) { return true; }
 static inline void car_mode_apply(int mode) { (void)mode; }

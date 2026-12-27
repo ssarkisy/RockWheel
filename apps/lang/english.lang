@@ -24955,6 +24955,20 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_CAR_IPHONE_ONLY
+  desc: a value of Car (LANG_CAR): iAP 2 with iPhone USB identity and no USB disk configuration, for cars that ignore legacy iPod IDs. Short, beside Car on the row
+  user: core
+  <source>
+    *: "iPhone (Car Only)"
+  </source>
+  <dest>
+    *: "iPhone (Car Only)"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
   id: LANG_CAR_USB_DRIVE
   desc: a value of Car (LANG_CAR): no iAP at all, so a car reads the iPod as a USB memory stick. Short, beside Car on the row
   user: core
@@ -24991,6 +25005,20 @@
   </source>
   <dest>
     *: "For newer cars that take only an iPhone. Experimental."
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HINT_CAR_IPHONE_ONLY
+  desc: the hint under Car's list while iPhone (Car Only) is selected, two lines at most: what it is for. No percent sign
+  user: core
+  <source>
+    *: "Presents as an iPhone with no USB disk, for cars that reject an iPod ID."
+  </source>
+  <dest>
+    *: "Presents as an iPhone with no USB disk, for cars that reject an iPod ID."
   </dest>
   <voice>
     *: ""

@@ -50,21 +50,33 @@
  * configuration, a 4-byte read: an iPhone answers four zero bytes, an iPod
  * refuses it. Nothing public says what it asks. */
 #define USB_REQ_APPLE_0x53 0x53
+/* Wait after a car sends 0x53 without picking Config 2 before reconnecting
+ * with iPhone USB identity (0x12a8) and Audio+HID alone on Config 1. */
+#define IAP2_IPHONE_FALLBACK_WAIT (5 * HZ)
 
 static const struct usb_string_descriptor config_name =
 USB_STRING_INITIALIZER(u"iPod USB Interface");
 
-static int car_mode;        /* Car's value: CAR_MODE_* */
-static volatile bool car;   /* this host has sent 0x53 or the probe */
+static volatile int car_mode; /* Car's value: CAR_MODE_* (UI thread writes) */
+static volatile bool car;     /* this host has sent 0x53 or the probe */
+static bool iap_configured;   /* the host selected the iAP configuration */
+static volatile bool iphone_fallback; /* active until unplug (USB thread writes) */
+static bool iphone_fallback_pending;  /* waiting for Config 2 (USB thread only) */
+static long iphone_fallback_at;
 static bool active;         /* this session holds iAP2's memory */
 static volatile bool engaged;   /* and has answered the probe */
 static volatile unsigned long sink_rate; /* the iAP sink's, 0 not known */
 static struct timeout soon_tmo;
 
+static bool mode_uses_iap2(int mode)
+{
+    return mode == CAR_MODE_IAP2 || mode == CAR_MODE_IPHONE_ONLY;
+}
+
 void car_mode_apply(int mode)
 {
     car_mode = (unsigned)mode < CAR_MODES ? mode : CAR_MODE_IAP;
-    iap2_apply(car_mode == CAR_MODE_IAP2);
+    iap2_apply(mode_uses_iap2(car_mode));
 }
 
 /* What a host gets changes into or out of USB Drive, where iAP doesn't
@@ -77,11 +89,13 @@ void car_mode_setting(int mode)
 #ifdef HAVE_USB_ASK
     const bool usb_drive = usb_car_usb_drive();
     const bool iphone = usb_iap2_enabled();
+    const bool iphone_id = usb_iap2_iphone_id();
 #endif
     car_mode = (unsigned)mode < CAR_MODES ? mode : CAR_MODE_IAP;
-    iap2_setting(car_mode == CAR_MODE_IAP2);
+    iap2_setting(mode_uses_iap2(car_mode));
 #ifdef HAVE_USB_ASK
-    if (usb_car_usb_drive() != usb_drive || usb_iap2_enabled() != iphone)
+    if (usb_car_usb_drive() != usb_drive || usb_iap2_enabled() != iphone
+        || usb_iap2_iphone_id() != iphone_id)
         usb_car_changed();
 #endif
 }
@@ -118,6 +132,54 @@ bool usb_iap2_host_is_car(void)
 void usb_iap2_host_new(void)
 {
     car = false;
+    iap_configured = false;
+    iphone_fallback_pending = false;
+}
+
+bool usb_iap2_bos_offered(void)
+{
+    return usb_iap2_enabled();
+}
+
+bool usb_iap2_iphone_id(void)
+{
+    return usb_iap2_enabled()
+           && (car_mode == CAR_MODE_IPHONE_ONLY || iphone_fallback);
+}
+
+void usb_iap2_iap_configured(void)
+{
+    iap_configured = true;
+    iphone_fallback_pending = false;
+}
+
+int usb_iap2_fallback_wait(void)
+{
+    if (!iphone_fallback_pending)
+        return TIMEOUT_BLOCK;
+    if (!TIME_BEFORE(current_tick, iphone_fallback_at))
+        return 0;
+    const long left = iphone_fallback_at - current_tick;
+    return left < 1 ? 1 : (int)left;
+}
+
+bool usb_iap2_fallback_due(void)
+{
+    return iphone_fallback_pending
+           && !TIME_BEFORE(current_tick, iphone_fallback_at);
+}
+
+void usb_iap2_take_iphone_fallback(void)
+{
+    iphone_fallback_pending = false;
+    iphone_fallback = true;
+    acclog_note("iap2: no iAP config after 0x53, reconnecting as iPhone 0x12a8");
+}
+
+void usb_iap2_cable_out(void)
+{
+    iphone_fallback = false;
+    iphone_fallback_pending = false;
 }
 
 bool usb_iap2_vendor_request(struct usb_ctrlrequest *req, uint8_t *reqdata)
@@ -129,6 +191,12 @@ bool usb_iap2_vendor_request(struct usb_ctrlrequest *req, uint8_t *reqdata)
     if (!car)
         acclog_note("iap2 vendor request 0x53: a car");
     car = true;
+    if (car_mode == CAR_MODE_IAP2 && !iphone_fallback && !iap_configured
+        && !iphone_fallback_pending)
+    {
+        iphone_fallback_pending = true;
+        iphone_fallback_at = current_tick + IAP2_IPHONE_FALLBACK_WAIT;
+    }
     memset(reqdata, 0, req->wLength);
     usb_core_control_response(USB_CONTROL_ACK, reqdata, req->wLength);
     return true;

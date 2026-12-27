@@ -93,7 +93,8 @@
    but not on USB Drive's plain drive, which a host is told has configuration
    1 alone (usb.c, usb_iap_offered()). Never a configuration of no interface,
    which Windows can't take (PodBox d8baebfba4) */
-#define num_configs() (usb_cdrv_iap.enabled ? NUM_CONFIGS : 1)
+#define num_configs() \
+    (usb_cdrv_iap.enabled && usb_cdrv_iap.config > 1 ? NUM_CONFIGS : 1)
 #else
 #define NUM_CONFIGS 1
 #define num_configs() NUM_CONFIGS
@@ -222,6 +223,44 @@ static bool is_plain_drive(void)
 {
     return !is_dac() && usb_fallback_plain();
 }
+#else
+#define is_plain_drive() false
+#endif
+
+#ifdef HAVE_USB_IAP2
+#define USB_IPHONE_PRODUCT_ID 0x12a8
+#define USB_IPHONE_BCD_DEVICE 0x0701
+
+static const struct usb_string_descriptor usb_string_iphone_product =
+USB_STRING_INITIALIZER(u"iPhone");
+
+/* USB 2.0 Extension BOS descriptor (LPM=0), matching iPhone/iPad */
+static const uint8_t usb_bos_descriptor[12] = {
+    0x05, USB_DT_BOS, 0x0c, 0x00, 0x01,
+    0x07, 0x10, 0x02, 0x00, 0x00, 0x00, 0x00,
+};
+
+static bool is_iap2_bos(void)
+{
+    return usb_iap2_bos_offered() && !is_dac() && !is_plain_drive();
+}
+
+static bool want_iphone_id(void)
+{
+    return usb_iap2_iphone_id() && !is_dac() && !is_plain_drive();
+}
+
+/* Latched onto usb_cdrv_iap.config for the duration of the connection so
+ * descriptors, strings, num_configs() and endpoint allocation cannot diverge
+ * even if the UI changes Car while a request is already queued. */
+static bool is_iphone_id(void)
+{
+#ifdef USB_ENABLE_IAP
+    return usb_cdrv_iap.enabled && usb_cdrv_iap.config == 1;
+#else
+    return want_iphone_id();
+#endif
+}
 #endif
 
 /* a string below USB_STRING_INDEX_MAX, the plain drive's names in place of
@@ -235,6 +274,10 @@ static const struct usb_string_descriptor* usb_string_at(int index)
         if(index == USB_STRING_INDEX_PRODUCT)
             return &usb_string_plain_product;
     }
+#endif
+#ifdef HAVE_USB_IAP2
+    if(is_iphone_id() && index == USB_STRING_INDEX_PRODUCT)
+        return &usb_string_iphone_product;
 #endif
     return usb_strings[index];
 }
@@ -659,6 +702,10 @@ void usb_core_handle_transfer_completion(
 void usb_core_enable_driver(int driver, bool enabled)
 {
     drivers[driver]->enabled = enabled;
+#if defined(HAVE_USB_IAP2) && defined(USB_ENABLE_IAP)
+    if(driver == USB_DRIVER_IAP)
+        usb_cdrv_iap.config = enabled && want_iphone_id() ? 1 : 2;
+#endif
 }
 
 bool usb_core_driver_enabled(int driver)
@@ -847,6 +894,9 @@ static void allocate_interfaces_and_endpoints(void)
         /* deinit currently used endpoints */
         init_deinit_endpoints(usb_config, false);
     }
+#if defined(HAVE_USB_IAP2) && defined(USB_ENABLE_IAP)
+    usb_cdrv_iap.config = usb_cdrv_iap.enabled && want_iphone_id() ? 1 : 2;
+#endif
 
 retry:
     /* reset allocations */
@@ -966,6 +1016,9 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
     switch(type) {
         case USB_DT_DEVICE:
             device_descriptor.bNumConfigurations = num_configs();
+#if defined(HAVE_USB_IAP2) && !defined(USB_NO_HIGH_SPEED)
+            device_descriptor.bcdUSB = is_iap2_bos() ? 0x0210 : 0x0200;
+#endif
 #ifdef HAVE_USB_FALLBACK
             device_descriptor.idVendor = is_plain_drive()
                                          ? USB_PLAIN_VENDOR_ID : USB_VENDOR_ID;
@@ -975,6 +1028,19 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
                                           : USB_PRODUCT_ID;
             device_descriptor.bcdDevice = is_plain_drive()
                                           ? USB_PLAIN_BCD_DEVICE : BCD_DEVICE;
+#endif
+#ifdef HAVE_USB_IAP2
+            if(is_iphone_id()) {
+                device_descriptor.idProduct = USB_IPHONE_PRODUCT_ID;
+                device_descriptor.bcdDevice = USB_IPHONE_BCD_DEVICE;
+            }
+#ifndef HAVE_USB_FALLBACK
+            else {
+                device_descriptor.idProduct = is_dac() ? USB_DAC_PRODUCT_ID
+                                              : USB_PRODUCT_ID;
+                device_descriptor.bcdDevice = BCD_DEVICE;
+            }
+#endif
 #endif
             ptr = &device_descriptor;
             size = sizeof(struct usb_device_descriptor);
@@ -1058,10 +1124,23 @@ static void request_handler_device_get_descriptor(struct usb_ctrlrequest* req, u
         case USB_DT_DEVICE_QUALIFIER:
             size = sizeof(struct usb_qualifier_descriptor);
             memcpy(reqdata, &qualifier_descriptor, size);
+#if defined(HAVE_USB_IAP2) && !defined(USB_NO_HIGH_SPEED)
+            ((struct usb_qualifier_descriptor *)reqdata)->bcdUSB =
+                is_iap2_bos() ? 0x0210 : 0x0200;
+#endif
             ((struct usb_qualifier_descriptor *)reqdata)->bNumConfigurations =
                 num_configs();
             ptr = reqdata;
             break;
+
+#ifdef HAVE_USB_IAP2
+        case USB_DT_BOS:
+            if(is_iap2_bos()) {
+                ptr = usb_bos_descriptor;
+                size = sizeof(usb_bos_descriptor);
+            }
+            break;
+#endif
 
         default:
             logf("ctrl desc.");
@@ -1133,6 +1212,10 @@ static int usb_core_do_set_config(uint8_t new_config)
     if(new_config != 0)
         usb_acclog_config(new_config, new_config == usb_cdrv_iap.config,
                           usb_drv_port_speed());
+#endif
+#ifdef HAVE_USB_IAP2
+    if(new_config != 0 && new_config == usb_cdrv_iap.config)
+        usb_iap2_iap_configured();
 #endif
     /* a host that chose one: never USB Drive's fallback for want of one
        in this connection, bus resets after it or not; but iAP's chosen in

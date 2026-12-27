@@ -280,7 +280,8 @@ extern const struct menu_item_ex night_mode_row;
 const char *car_value_hint(int value)
 {
     static const int hints[CAR_MODES] = {
-        LANG_HINT_CAR_STANDARD, LANG_HINT_CAR_IPHONE, LANG_HINT_CAR_USB_DRIVE,
+        LANG_HINT_CAR_STANDARD, LANG_HINT_CAR_IPHONE,
+        LANG_HINT_CAR_IPHONE_ONLY, LANG_HINT_CAR_USB_DRIVE,
     };
     return (unsigned)value < CAR_MODES ? str(hints[value]) : NULL;
 }
