@@ -243,6 +243,7 @@ static void send_next(void)
             return;
     }
 
+    const bool first_frag = tx_off == 0;
     const struct report_size *rs = report_for(tx_len - tx_off);
     const size_t take = MIN(rs->size - 1u, tx_len - tx_off);
     memset(report, 0, 1 + rs->size);
@@ -260,9 +261,17 @@ static void send_next(void)
     else
     {
         iap2_log("iap2 send failed %d", ret);
-        tx_len = tx_off = 0;
+        if (tx == probe)
+            pending |= SEND_ECHO;
+        else if (tx == ctl && (ctl[4] & CTL_SYN))
+            pending |= SEND_SYN_ACK;
         if (tx_slot)
+        {
+            if (first_frag && tx_slot->tries)
+                tx_slot->tries--;
             tx_slot->queued = true;
+        }
+        tx_len = tx_off = 0;
         tx_slot = NULL;
     }
 }
@@ -279,6 +288,7 @@ bool iap2_link_sent(void)
     tx_stuck_logged = false;
     if (tx_slot && tx_off >= tx_len)
     {
+        tx_slot->sent = current_tick;
         /* never sent again, so done with once sent */
         if (!rto && count && tx_slot == SLOT(head))
         {
@@ -353,6 +363,7 @@ static void reset_link(void)
     synced = false;
     link_up = false;
     count = 0;
+    tx_len = tx_off = 0;
     tx_slot = NULL;
     last_ack = my_seq;
     cs_len = 0;
@@ -503,13 +514,36 @@ static void take_packet(const uint8_t *p, size_t len)
         take_ack(p[6]);
     if (control & CTL_EAK)
     {
-        for (size_t i = 0; i < n; i++)
-            for (unsigned j = 0; j < count; j++)
-            {
-                struct iap2_slot *s = SLOT(head + j);
-                if (s->tries && s->packet[5] == payload[i])
-                    s->queued = true;
-            }
+        /* EAK lists out-of-order packets the car received (SACK): retransmit
+         * the missing gaps ahead of the highest selectively acknowledged one. */
+        int hi = -1;
+        for (unsigned j = 0; j < count; j++)
+        {
+            struct iap2_slot *s = SLOT(head + j);
+            if (!s->tries)
+                continue;
+            for (size_t i = 0; i < n; i++)
+                if (s->packet[5] == payload[i])
+                {
+                    hi = (int)j;
+                    break;
+                }
+        }
+        for (int j = 0; j < hi; j++)
+        {
+            struct iap2_slot *s = SLOT(head + (unsigned)j);
+            if (!s->tries || s == tx_slot)
+                continue;
+            bool acked = false;
+            for (size_t i = 0; i < n; i++)
+                if (s->packet[5] == payload[i])
+                {
+                    acked = true;
+                    break;
+                }
+            if (!acked)
+                s->queued = true;
+        }
     }
     else if (n)
     {
@@ -660,7 +694,8 @@ bool iap2_link_tick(void)
     if (link_up && count && rto)
     {
         struct iap2_slot *s = SLOT(head);
-        if (s->tries && !s->queued && TIME_AFTER(current_tick, s->sent + rto))
+        if (s->tries && !s->queued && s != tx_slot
+            && TIME_AFTER(current_tick, s->sent + rto))
         {
             if (s->tries >= max_sends)
             {

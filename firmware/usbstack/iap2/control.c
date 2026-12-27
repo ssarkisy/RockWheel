@@ -1385,8 +1385,7 @@ static void send_now_playing(bool media)
     if (playback_mask & 1u << PB_APP_BUNDLE)
         param_str(PB_APP_BUNDLE, APP_BUNDLE);
     group_end();
-    msg_send();
-    if (artwork)
+    if (msg_send() && artwork)
         start_artwork(artwork);
     artwork = 0;
 }

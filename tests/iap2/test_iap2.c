@@ -1918,6 +1918,111 @@ static void hid_report_255(void)
     CHECK_EQ(presses, 2);
 }
 
+/* EAK lists out-of-order packets the car received (SACK): the missing gap
+ * ahead of them is retransmitted, not the ones the car already holds. */
+static void eak_retransmits_gap(void)
+{
+    uint8_t params[64];
+    size_t pn = 0;
+
+    connect_car(5, 3, 1000, 0);
+    car_acks = false;
+    for (uint16_t a = 0; a < 7; a++)
+        if (a != 2 && a != 3)
+            pn += put_param(params + pn, a, NULL, 0);
+    const int mark = got_n;
+    /* queues 5 PowerUpdate packets into the 5-packet window */
+    car_quiet(0xAE00, params, pn);
+    CHECK(got_n - mark >= 4);
+    const uint8_t s0 = got[mark].seq;
+    const uint8_t s1 = got[mark + 1].seq;
+    const uint8_t s2 = got[mark + 2].seq;
+    const uint8_t s3 = got[mark + 3].seq;
+
+    /* Car acks s0, reports s2 and s3 received out of order -> s1 is missing. */
+    const uint8_t eak[2] = {s2, s3};
+    const int after = got_n;
+    car_ack = s0;
+    car_packet(0x60, 0, eak, sizeof(eak), false);
+    CHECK(got_n > after);
+    CHECK_EQ(got[after].seq, s1);
+    for (int i = after; i < got_n; i++)
+    {
+        CHECK(got[i].seq != s2);
+        CHECK(got[i].seq != s3);
+    }
+}
+
+/* A SYN arriving while a multi-report packet is mid-flight stops the old
+ * packet's remaining reports before answering SYN+ACK. */
+static void reset_mid_packet(void)
+{
+    uint8_t params[256];
+    size_t pn;
+
+    connect_car(5, 3, 1000, 0);
+    car_acks = false;
+    pn = library_props(params, NULL);
+    /* Start sending a large multi-report library update, leaving the first
+     * report in flight and the rest unsent. */
+    uint8_t m[256];
+    m[0] = 0x40; m[1] = 0x40; m[2] = (6 + pn) >> 8; m[3] = 6 + pn;
+    m[4] = 0x4C; m[5] = 0x03;
+    memcpy(m + 6, params, pn);
+    uint8_t p[300];
+    const size_t plen = 9 + 6 + pn + 1;
+    car_seq++;
+    p[0] = 0xFF; p[1] = 0x5A; p[2] = plen >> 8; p[3] = plen;
+    p[4] = 0x40; p[5] = car_seq; p[6] = car_ack; p[7] = ctl_session;
+    p[8] = sum_neg(p, 8);
+    memcpy(p + 9, m, 6 + pn);
+    p[9 + 6 + pn] = sum_neg(m, 6 + pn);
+    uint8_t r[0x100];
+    memset(r, 0, sizeof(r));
+    r[0] = 0x15;
+    r[1] = 0x00;
+    memcpy(r + 2, p, plen);
+    CHECK(iap2_link_report(r, 2 + max_report - 1));
+    /* Drain until a multi-report library update is partway out. */
+    bool mid = false;
+    for (int i = 0; i < 64 && in_flight; i++)
+    {
+        if (sent[1] & 0x02) /* LC_MORE_TO_FOLLOW: more reports remain */
+        {
+            mid = true;
+            break;
+        }
+        in_flight = false;
+        take_report();
+        iap2_link_sent();
+    }
+    CHECK(mid);
+
+    /* Car sends a fresh SYN while that report is still in flight. */
+    const int before = got_n;
+    const size_t slen = 9 + sizeof(syn) + 1;
+    p[0] = 0xFF; p[1] = 0x5A; p[2] = slen >> 8; p[3] = slen;
+    p[4] = 0x80; p[5] = car_seq; p[6] = 0; p[7] = 0;
+    p[8] = sum_neg(p, 8);
+    memcpy(p + 9, syn, sizeof(syn));
+    p[9 + sizeof(syn)] = sum_neg(syn, sizeof(syn));
+    memset(r, 0, sizeof(r));
+    r[0] = 0x15;
+    r[1] = 0x00;
+    memcpy(r + 2, p, slen);
+    CHECK(iap2_link_report(r, 2 + max_report - 1));
+
+    /* Finish the one already-in-flight report; the very next report must be
+     * the new SYN+ACK (not continuation reports of the aborted packet). */
+    in_flight = false;
+    iap2_link_sent();
+    CHECK(in_flight);
+    CHECK_EQ(sent[1] & 0x01, 0); /* not LC_CONTINUE */
+    drain();
+    CHECK_EQ(got_n, before + 1);
+    CHECK_EQ(got[before].control, 0xC0);
+}
+
 int main(int argc, char **argv)
 {
     verbose = argc > 1 && !strcmp(argv[1], "-v");
@@ -1967,6 +2072,12 @@ int main(int argc, char **argv)
     check_case = "HID, report 255";
     current_tick = 48000;
     hid_report_255();
+    check_case = "EAK retransmits gap";
+    current_tick = 49000;
+    eak_retransmits_gap();
+    check_case = "reset mid-packet";
+    current_tick = 49500;
+    reset_mid_packet();
 
     /* Covers: the file's JPEG as it is, or one made, at each change of track,
      * to a car that takes 4096-byte packets and to one of 1024. */

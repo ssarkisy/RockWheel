@@ -328,6 +328,7 @@ bool iap_initialized;
 static long               worker_stack[WORKER_STACK_SIZE / sizeof(long)];
 static const char         worker_name[] = "iap usb";
 static unsigned int       worker_id;
+static volatile bool      worker_ready; /* worker_queue initialized */
 static struct event_queue worker_queue;
 static volatile bool      worker_woken; /* a wake posted, not yet taken */
 
@@ -357,8 +358,16 @@ static volatile bool tick_pending; /* the 100 ms tick came */
 static bool paused_by_detach;
 
 void iap_worker_wake(void) {
-    if(!worker_woken) {
-        worker_woken = true;
+    /* Do not touch worker_woken or worker_queue before worker_start()
+     * initializes the queue (e.g. from iap2_cover_read()). */
+    if(!worker_ready) {
+        return;
+    }
+    const int  oldlevel = disable_irq_save();
+    const bool post     = !worker_woken;
+    worker_woken        = true;
+    restore_irq(oldlevel);
+    if(post) {
         queue_post(&worker_queue, 0, 0);
     }
 }
@@ -520,7 +529,7 @@ static void worker_step(void) {
      * never into libiap (usb_iap2.h) */
     if(sent_pending) {
         sent_pending = false;
-        if(!usb_iap2_sent()) {
+        if(!usb_iap2_sent() && !usb_iap2_engaged()) {
             worker_call(CALL_SENT, 0);
         }
     }
@@ -537,7 +546,7 @@ static void worker_step(void) {
         }
         if(sent_pending) {
             sent_pending = false;
-            if(!usb_iap2_sent()) {
+            if(!usb_iap2_sent() && !usb_iap2_engaged()) {
                 worker_call(CALL_SENT, 0);
             }
         }
@@ -581,7 +590,12 @@ static bool worker_start(void) {
     mutex_init(&iap_ctx_mutex);
     /* one of the threads a computer's connection waits for (iap_worker()) */
     queue_init(&worker_queue, true);
+    worker_woken = false;
+    worker_ready = true;
     worker_id = create_thread(iap_worker, worker_stack, sizeof(worker_stack), 0, worker_name IF_PRIO(, PRIORITY_SYSTEM) IF_COP(, CPU));
+    if(worker_id == 0) {
+        worker_ready = false;
+    }
     return worker_id != 0;
 }
 
@@ -631,6 +645,7 @@ static int usb_iap_get_config_descriptor(unsigned char* dest, int max_packet_siz
 
     ipod_hid_desc.bInterfaceNumber     = hid.interface;
     ipod_hid_endpoint.bEndpointAddress = HID_EP_IN;
+    ipod_hid_endpoint.bInterval        = usb_drv_port_speed() ? 4 : 1;
     if(usb_drv_port_speed()) {
         ipod_hid_hid_desc.wDescriptorLength0 = sizeof(ipod_hid_report_hs);
         ipod_hid_endpoint.wMaxPacketSize     = 64;
