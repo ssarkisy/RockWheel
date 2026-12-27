@@ -1951,7 +1951,7 @@ const struct settings_list settings[] = {
 #else
                   2000,
 #endif
-#elif defined(IPOD_6G)
+#elif defined(IPOD_6G) || defined(IPOD_NANO3G)
                   /* a whole library, as on the iPod Video */
                   32000,
 #elif MEMORYSIZE > 1
@@ -1960,7 +1960,8 @@ const struct settings_list settings[] = {
                   400,
 #endif
                   "max files in playlist", UNIT_INT, 1000,
-#if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G)
+#if defined(IPOD_VIDEO) || defined(IPOD_COLOR) || defined(IPOD_6G) \
+    || defined(IPOD_NANO3G)
                   /* by hand; a library's room goes past it, the setting its
                      least while memory allows (tagcache_rooms_plan()) */
                   65000,

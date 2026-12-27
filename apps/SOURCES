@@ -60,7 +60,7 @@ drive_info.c
 #if (CONFIG_PLATFORM & PLATFORM_NATIVE)
 free_space.c
 #endif
-#if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 bootloader_info.c
 #endif
 disk_use.c

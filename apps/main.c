@@ -70,7 +70,7 @@
 #include "crash_log.h"
 #include "restart_mark.h"
 #include "health_log.h"
-#if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
 #include "bootloader_info.h"
 #endif
 #ifdef HAVE_CPU_OVERCLOCK
@@ -815,7 +815,7 @@ static void init(void)
     /* before USB can read the description */
     synced_covers_boot();
 #endif
-#if defined(IPOD_6G) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
+#if (defined(IPOD_6G) || defined(IPOD_NANO3G)) && (CONFIG_PLATFORM & PLATFORM_NATIVE)
     /* before USB, for the installers that wait for it after a DFU */
     bootloader_info_boot();
 #endif

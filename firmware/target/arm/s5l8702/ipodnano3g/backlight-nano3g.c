@@ -37,6 +37,15 @@ void backlight_hw_brightness(int brightness)
         (pmu_read(D1671_REG_LEDCTL) & ~D1671_LEDCTL_OUT_MASK) | (brightness>>1));
 }
 
+#ifdef HAVE_BACKLIGHT_HW_LIT
+static bool lit;
+
+bool backlight_hw_lit(void)
+{
+    return lit;
+}
+#endif
+
 void backlight_hw_on(void)
 {
 #ifdef HAVE_LCD_SLEEP
@@ -48,12 +57,18 @@ void backlight_hw_on(void)
     pmu_write(D1671_REG_LEDCTL,
             (pmu_read(D1671_REG_LEDCTL) & ~0x20)
             | D1671_LEDCTL_ENABLE | D1671_LEDCTL_UNKNOWN);
+#ifdef HAVE_BACKLIGHT_HW_LIT
+    lit = true;
+#endif
 }
 
 void backlight_hw_off(void)
 {
     pmu_write(D1671_REG_LEDCTL,
             (pmu_read(D1671_REG_LEDCTL) & ~D1671_LEDCTL_ENABLE));
+#ifdef HAVE_BACKLIGHT_HW_LIT
+    lit = false;
+#endif
 }
 
 bool backlight_hw_init(void)

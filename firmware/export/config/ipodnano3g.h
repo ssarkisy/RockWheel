@@ -114,6 +114,21 @@
 #define LCD_DEPTH  16   /* pseudo 262.144 colors */
 #define LCD_PIXELFORMAT RGB565 /* rgb565 */
 
+#ifndef BOOTLOADER
+/* Night Shift, Display's and Night Mode's: the pixels warmed on their way to
+   the display (lcd_set_tint()), in the copy each update makes for its DMA */
+#define HAVE_LCD_TINT
+#ifndef SIMULATOR
+/* An update returns while its DMA still sends the copy, and the next one
+   waits for that DMA before copying: a thread that composes frames waits
+   first (lcd_update_wait()), for a scrolling line's step not to go out in
+   them */
+#define HAVE_LCD_UPDATE_WAIT
+/* HAVE_LCD_TE_SYNC stays off until the Nano 3G's TE GPIO line is verified
+   (gpio-s5l8702.c, system-s5l8702.c, ipod6g/lcd-target.h). */
+#endif
+#endif
+
 /* Define this if the LCD can shut down */
 #define HAVE_LCD_SHUTDOWN
 
@@ -125,6 +140,9 @@
 #ifndef BOOTLOADER
 #define HAVE_LCD_SLEEP
 #define HAVE_LCD_SLEEP_SETTING
+/* The target tells whether its light is on (backlight_hw_lit(),
+   backlight-nano3g.c): the LCD never sleeps under it, which would show white */
+#define HAVE_BACKLIGHT_HW_LIT
 #endif
 #define HAVE_LCD_SLEEP
 
@@ -163,7 +181,7 @@
 #define CODEC_SIZE 0x80000
 
 /* The number of bytes reserved for loadable plugins */
-#define PLUGIN_BUFFER_SIZE 0x80000
+#define PLUGIN_BUFFER_SIZE 0x200000 /* 2 MiB, matching 6G/Video for LIBRARY_ROOMS */
 
 // TODO: actually these are the nano2g defines
 #define BATTERY_CAPACITY_DEFAULT 400 /* default battery capacity */
@@ -219,6 +237,12 @@
 
 #define HAVE_HARDWARE_CLICK
 
+#ifndef BOOTLOADER
+/* Settings > Clicker > Hold Clicks: two pulses of the clicker as Hold is
+   switched (backlight.c, piezo_pulse()) */
+#define HAVE_HOLD_CLICKS
+#endif
+
 /* Define this for FM radio input available */
 #define HAVE_FMRADIO_IN
 
@@ -254,6 +278,15 @@
 
 #define USB_READ_BUFFER_SIZE (1024*24)
 
+/* Rockbox's own USB mode answers as Apple's firmware does, with its names,
+   the FireWire GUID from this iPod's SysCfg as the serial number and a
+   description of an iPod Nano 3G (ipod_sysinfo_nano3g.h), so that Finder
+   and iTunes see an iPod Nano 3G and sync it. Not in the bootloader's USB
+   mode, which has neither the GUID nor the description. */
+#ifndef BOOTLOADER
+#define USB_IPOD_IDENTITY
+#endif
+
 /* Serial */
 #ifdef BOOTLOADER
 #if 0 /* Enable/disable LOGF_SERIAL for bootloader */
@@ -277,3 +310,26 @@
 
 /* Define this if a programmable hotkey is mapped */
 #define HAVE_HOTKEY
+
+/* start with a logo on black, the way the stock firmware starts, instead
+   of the Rockbox logo: same 320x240 placement as the iPod classic */
+#define STOCK_BOOT_LOGO
+#define STOCK_BOOT_LOGO_Y 81
+
+#ifdef BOOTLOADER
+/* Keep the bootloader small: it runs from IRAM on S5L8702 and the installer
+   needs unused NOR for it, as on the iPod classic. */
+#define DISABLE_BACKTRACE
+#define DISABLE_ALPHA_BITMAP
+#endif
+
+#ifndef BOOTLOADER
+/* Extra thread slots for RockWheel's background readers and workers, as on
+   the iPod classic (album cover reader, Cover Flow, iAP worker, etc.). */
+#define TARGET_EXTRA_THREADS 6
+#endif
+
+/* Not yet enabled for iPod Nano 3G (need Nano 3G-specific support/testing):
+ * - USB_DW_RESET_AT_EXIT / USB_DW_PHY_STEPS / USB_WRITE_BEHIND / etc.
+ * - HAVE_LCD_TE_SYNC (TE GPIO line not yet configured for Nano 3G)
+ * - HAVE_SLEEP_32KHZ / HAVE_IDLE_SLEEP (currently implemented only in ipod6g/) */

@@ -35,7 +35,8 @@
 #define CONFIG_FILE "photos.cfg"
 #define CONFIG_VERSION 1
 
-#if (LCD_WIDTH == 320) && (LCD_HEIGHT == 240) && defined(IPOD_6G)
+#if (LCD_WIDTH == 320) && (LCD_HEIGHT == 240) \
+    && (defined(IPOD_6G) || defined(IPOD_NANO3G))
 /* the two of the iPod classic's formats shown here, as the description
    RockWheel's USB mode gives Finder has them (ipod_sysinfo_6g.h): 1066, the
    grid's, 64x64 and cut to fill, and 1024, the full screen */
