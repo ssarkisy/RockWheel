@@ -32,9 +32,10 @@
  *                   latched on one 6G, never observed on two other
  *                   120GB units, so nothing is gated on it; it is only
  *                   shown in the hardware debug screen.
- *   reg4 & 0x05     center (play/pause) held; a level signal. Can
+ *   reg4 & 0x01     center (play/pause) held; a level signal. Can
  *                   flicker while the mode is (re)armed, hence the
- *                   "armed" guard below.
+ *                   "armed" guard below. A press reads 0x05, but 0x04
+ *                   alone also blips for ~10ms after a release: no press.
  *   reg5            volume edge events, each readable for ~100ms:
  *                   0x04 vol+ press, 0x08 vol+ release,
  *                   0x01 vol- press, 0x02 vol- release.
@@ -62,11 +63,16 @@
 #define MIKEY_MODE_REMOTE   0x2f    /* mic bias + button detection */
 
 #define MIKEY_ID_FLAG       0x40    /* identified-remote latch in reg4 */
-#define MIKEY_BTN_CENTER    0x05
+#define MIKEY_BTN_CENTER    0x01
 #define MIKEY_EVT_VOLUP_DN  0x04
 #define MIKEY_EVT_VOLUP_UP  0x08
 #define MIKEY_EVT_VOLDN_DN  0x01
 #define MIKEY_EVT_VOLDN_UP  0x02
+
+/* The poll interval, which every *_POLLS count here is in. sleep(n) wakes
+ * n+1 ticks later when called right after a tick, as a polling thread
+ * does, so the thread sleeps one tick less than this. */
+#define MIKEY_POLL_TICKS    (HZ/50)     /* 20ms */
 
 /* A press+release pair landing in a single poll is stretched over this
  * many polls, so the button driver's debounce (two identical consecutive
@@ -77,11 +83,13 @@
  * been idle: reg4's release may arrive ~1.8s late. Count rising edges
  * instead, then emit one fixed-length multimedia key after the gesture
  * window: one click play/pause, two next, three previous, as Apple's
- * firmware does. A release must be seen for several polls before another
- * rise counts, so bounce or an I2C NAK cannot add a phantom click. */
-#define MIKEY_GESTURE_WINDOW_POLLS 18  /* 360ms at the 20ms poll interval */
+ * firmware does. The window is in ticks, as a late poll must not stretch
+ * it over the next gesture. A failed read of reg4 is no release (see
+ * mikey_thread()). A fourth press within the window means two gestures ran
+ * together, as two quick double clicks do: the longer pause tells where the
+ * first ended. */
+#define MIKEY_GESTURE_WINDOW_TICKS (HZ/2) /* from the last press */
 #define MIKEY_GESTURE_PULSE_POLLS  3   /* 60ms button pulse */
-#define MIKEY_CENTER_OFF_POLLS    3     /* release debounce, 60ms */
 
 unsigned char mikey_read(int address)
 {
@@ -130,7 +138,7 @@ void mikey_set_mic_capture(bool enable)
  * unseen, in a pocket or right after boot with nothing playing, and keeps
  * the player from idling off. So a hold ends on its own after this long; by then a
  * held button has run through the whole volume range anyway. */
-#define MIKEY_VOL_HOLD_POLLS    250     /* 5s */
+#define MIKEY_VOL_HOLD_POLLS    375     /* 7.5s */
 
 /* The release edge is readable for ~100ms only: a poll that comes this
  * late after the one before may have missed it, so the holds are dropped
@@ -177,7 +185,7 @@ static void mikey_decode_vol(unsigned char evt, unsigned char dn,
  * reading as a stuck center button. As long as the center button's
  * window below: the plug is still moving and the mic bias settling after
  * the first 200ms, and a stray press edge after that was taken as a hold. */
-#define MIKEY_ARM_WINDOW_POLLS  50      /* 1s after (re)arming */
+#define MIKEY_ARM_WINDOW_POLLS  75      /* 1.5s after (re)arming */
 
 /* Plug-in failsafe for the center button, the counterpart of the window
  * above: while the plug is pushed in and the detection engine arms, reg4 can
@@ -185,11 +193,11 @@ static void mikey_decode_vol(unsigned char evt, unsigned char dn,
  * that starts pressed) misses, and which would resume playback as the
  * headphones go in. So no center press counts this long after (re)arming,
  * and one still held when the window closes has to be released first. */
-#define MIKEY_CENTER_ARM_POLLS  50      /* 1s after (re)arming */
+#define MIKEY_CENTER_ARM_POLLS  75      /* 1.5s after (re)arming */
 
 /* Per-poll decode state, kept apart from the thread's power/mode
  * bookkeeping so the register-to-button logic is a pure function of
- * (state, reg4, reg5, late poll). */
+ * (state, reg4, reg5, late poll, tick). */
 struct mikey_decode {
     bool armed;          /* need a released reading before first press */
     bool vol_up, vol_dn;
@@ -199,9 +207,9 @@ struct mikey_decode {
     bool up_suppressed, dn_suppressed;
     int center_window;   /* polls left in which no center press counts */
     bool center_down;    /* debounced "press already reported" */
-    int center_off;      /* consecutive released polls */
     int gesture_count;   /* center presses in the current gesture */
-    int gesture_wait;    /* polls before the gesture is dispatched */
+    long gesture_tick;   /* its last press */
+    long gesture_gap;    /* ticks between its last two presses */
     int gesture_button;  /* multimedia key currently being pulsed */
     int gesture_pulse;   /* polls remaining in that pulse */
 };
@@ -216,9 +224,9 @@ static void mikey_decode_reset(struct mikey_decode *d)
     d->up_suppressed = d->dn_suppressed = false;
     d->center_window = MIKEY_CENTER_ARM_POLLS;
     d->center_down = false;
-    d->center_off = MIKEY_CENTER_OFF_POLLS;
     d->gesture_count = 0;
-    d->gesture_wait = 0;
+    d->gesture_tick = 0;
+    d->gesture_gap = 0;
     d->gesture_button = BUTTON_NONE;
     d->gesture_pulse = 0;
 }
@@ -241,14 +249,23 @@ static unsigned char mikey_vol_gate(struct mikey_decode *d, unsigned char evt,
     return evt;
 }
 
-/* Decode one poll's register pair into a button; late: this poll came
- * MIKEY_EVT_LATE_TICKS or more after the one before. Volume is NOT
+/* Pulse the key of a gesture of this many clicks */
+static void mikey_gesture_send(struct mikey_decode *d, int clicks)
+{
+    d->gesture_button = clicks == 1 ? BUTTON_MULTIMEDIA_PLAYPAUSE :
+                        clicks == 2 ? BUTTON_MULTIMEDIA_NEXT :
+                                      BUTTON_MULTIMEDIA_PREV;
+    d->gesture_pulse = MIKEY_GESTURE_PULSE_POLLS;
+}
+
+/* Decode one poll's register pair into a button at the tick now; late: this
+ * poll came MIKEY_EVT_LATE_TICKS or more after the one before. Volume is NOT
  * gated on the reg4 identified-remote bit: that bit proved to be
  * unit-dependent (reliably latched on one 6G, never seen on two other
  * 120GB units where gating on it broke volume entirely), so it is
  * only surfaced in the hardware debug screen for now. */
-static int mikey_decode_poll(struct mikey_decode *d,
-                             unsigned char btn, unsigned char evt, bool late)
+static int mikey_decode_poll(struct mikey_decode *d, unsigned char btn,
+                             unsigned char evt, bool late, long now)
 {
     if (late)
     {
@@ -280,39 +297,31 @@ static int mikey_decode_poll(struct mikey_decode *d,
     else if (!raw)
         d->armed = true;
 
-    bool new_press = false;
-    /* Count each debounced rise; the release can be late after inactivity. */
-    if (raw && d->armed)
+    /* the window closed: also before a press that this poll finds */
+    long gap = now - d->gesture_tick;
+    if (d->gesture_count > 0 && gap >= MIKEY_GESTURE_WINDOW_TICKS)
     {
-        if (!d->center_down && d->center_off >= MIKEY_CENTER_OFF_POLLS)
-        {
-            if (d->gesture_count < 3)
-                d->gesture_count++;
-            d->gesture_wait = MIKEY_GESTURE_WINDOW_POLLS;
-            new_press = true;
-        }
-        d->center_down = true;
-        d->center_off = 0;
-    }
-    else
-    {
-        if (d->center_off < MIKEY_CENTER_OFF_POLLS)
-            d->center_off++;
-        if (d->center_off >= MIKEY_CENTER_OFF_POLLS)
-            d->center_down = false;
-    }
-
-    if (!new_press && d->gesture_wait > 0 && --d->gesture_wait == 0)
-    {
-        switch (d->gesture_count)
-        {
-            case 1: d->gesture_button = BUTTON_MULTIMEDIA_PLAYPAUSE; break;
-            case 2: d->gesture_button = BUTTON_MULTIMEDIA_NEXT; break;
-            case 3: d->gesture_button = BUTTON_MULTIMEDIA_PREV; break;
-        }
-        d->gesture_pulse = MIKEY_GESTURE_PULSE_POLLS;
+        mikey_gesture_send(d, d->gesture_count);
         d->gesture_count = 0;
     }
+
+    /* Count each rise; the release can be late after inactivity. */
+    bool down = raw && d->armed;
+    if (down && !d->center_down)
+    {
+        if (d->gesture_count < 3)
+            d->gesture_count++;
+        else
+        {
+            /* send the first gesture now, this press is the next one's */
+            bool triple = gap > d->gesture_gap;
+            mikey_gesture_send(d, triple ? 3 : 2);
+            d->gesture_count = triple ? 1 : 2;
+        }
+        d->gesture_gap = gap;
+        d->gesture_tick = now;
+    }
+    d->center_down = down;
 
     int gesture = BUTTON_NONE;
     if (d->gesture_pulse > 0)
@@ -348,6 +357,7 @@ static void mikey_thread(void)
     bool powered = false;
     int naks = 0;
     long last_poll = current_tick;
+    unsigned char btn = 0;
     struct mikey_decode decode;
 
     mikey_decode_reset(&decode);
@@ -404,12 +414,16 @@ static void mikey_thread(void)
         last_poll = now;
 
         unsigned char evt = mikey_read(MIKEY_REG_EVT);
-        unsigned char btn = mikey_read(MIKEY_REG_BTN);
-        mikey_btn = mikey_decode_poll(&decode, btn, evt, late);
+        /* a level, so a failed read keeps the last one: taken as released,
+         * it could split one press into two clicks */
+        unsigned char level;
+        if (i2c_read(0, MIKEY_ADDR, MIKEY_REG_BTN, 1, &level) == 0)
+            btn = level;
+        mikey_btn = mikey_decode_poll(&decode, btn, evt, late, now);
 
         /* volume edge events stay readable for ~100ms; 20ms leaves a
          * comfortable margin against scheduling jitter */
-        sleep(HZ/50);
+        sleep(MIKEY_POLL_TICKS - 1);
     }
 }
 
@@ -425,6 +439,8 @@ void mikey_init(void)
      * the remote). The thread probes on insertion instead and backs
      * off on models without the chip (2007). */
     mikey_reset();
+    /* Realtime, as each poll is short and mostly asleep: below playback the
+     * polls came up to 190ms late while music played, missing releases. */
     create_thread(mikey_thread, mikey_stack, sizeof(mikey_stack), 0,
-                  "mikey" IF_PRIO(, PRIORITY_SYSTEM) IF_COP(, CPU));
+                  "mikey" IF_PRIO(, PRIORITY_REALTIME) IF_COP(, CPU));
 }
