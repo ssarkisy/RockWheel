@@ -29585,3 +29585,129 @@
     videos_menu: "Continue"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_SPEAKERS
+  desc: in the main menu and as the submenu title when docked in an Apple iPod Hi-Fi
+  user: core
+  <source>
+    *: "Speakers"
+  </source>
+  <dest>
+    *: "Speakers"
+  </dest>
+  <voice>
+    *: "Speakers"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_TONE_CONTROL
+  desc: in Speakers: the iPod Hi-Fi's Tone Control setting
+  user: core
+  <source>
+    *: "Tone Control"
+  </source>
+  <dest>
+    *: "Tone Control"
+  </dest>
+  <voice>
+    *: "Tone Control"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_TREBLE_BOOST
+  desc: in Speakers > Tone Control: boost treble
+  user: core
+  <source>
+    *: "Treble Boost"
+  </source>
+  <dest>
+    *: "Treble Boost"
+  </dest>
+  <voice>
+    *: "Treble Boost"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_BASS_BOOST
+  desc: in Speakers > Tone Control: boost bass
+  user: core
+  <source>
+    *: "Bass Boost"
+  </source>
+  <dest>
+    *: "Bass Boost"
+  </dest>
+  <voice>
+    *: "Bass Boost"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_ON_KEYPRESS
+  desc: in Speakers > Backlight: light the screen on remote or iPod button press
+  user: core
+  <source>
+    *: "On Keypress"
+  </source>
+  <dest>
+    *: "On Keypress"
+  </dest>
+  <voice>
+    *: "On Keypress"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_ALWAYS_OFF
+  desc: in Speakers > Backlight: keep the screen backlight off while docked
+  user: core
+  <source>
+    *: "Always Off"
+  </source>
+  <dest>
+    *: "Always Off"
+  </dest>
+  <voice>
+    *: "Always Off"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_LARGE_ART
+  desc: in Speakers > Now Playing: full-screen album cover art while docked
+  user: core
+  <source>
+    *: "Large Album Art"
+  </source>
+  <dest>
+    *: "Large Album Art"
+  </dest>
+  <voice>
+    *: "Large Album Art"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_ACROSS_ROOM
+  desc: in Speakers > Now Playing: across-the-room dock UI with large cover and oversized text
+  user: core
+  <source>
+    *: "Across-the-Room"
+  </source>
+  <dest>
+    *: "Across-the-Room"
+  </dest>
+  <voice>
+    *: "Across-the-Room"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_HIFI_DISABLE_NIGHT
+  desc: in Speakers: suspend Night Mode while docked in the iPod Hi-Fi
+  user: core
+  <source>
+    *: "Disable Night Mode"
+  </source>
+  <dest>
+    *: "Disable Night Mode"
+  </dest>
+  <voice>
+    *: "Disable Night Mode"
+  </voice>
+</phrase>

@@ -1180,7 +1180,11 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
     /* Now Playing's lyrics viewport cleared, as by any full update */
     const bool now_playing = get_current_activity() == ACTIVITY_WPS
                              && data == skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    const bool dock_view = now_playing && wps_dock_view_active();
+    const int dock_top = dock_view ? ui_metric(UI_METRIC_STATUS_ROWS) : 0;
     bool view_cleared = false;
+    if (dock_view && (refresh_mode & SKIN_REFRESH_ALL) == SKIN_REFRESH_ALL)
+        display->scroll_stop();
 #if CONFIG_TUNER
     const bool radio = in_radio_screen() && skin_data_is(data, FM_SCREEN);
 #endif
@@ -1220,6 +1224,12 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         /* SETUP */
         skin_viewport = SKINOFFSETTOPTR(skin_buffer, viewport->data);
         if (!skin_viewport) continue;
+        if (dock_view && skin_viewport->label != VP_DEFAULT_LABEL
+            && skin_viewport->vp.y >= dock_top)
+        {
+            refresh_mode = old_refresh_mode;
+            continue;
+        }
         if (part
             && ((skin_viewport->hidden_flags & (VP_NEVER_VISIBLE|VP_DRAW_HIDDEN))
                 || !viewport->children_count
@@ -1367,6 +1377,11 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
     }
     /* Restore the default viewport */
     display->set_viewport_ex(NULL, VP_FLAG_VP_SET_CLEAN);
+    if (dock_view)
+    {
+        skin_dock_wps_draw(gwps);
+        return;
+    }
     /* why a song has no cover, over its note, in this frame */
     cover_caution_render(gwps);
 

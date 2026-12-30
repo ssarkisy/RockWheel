@@ -63,6 +63,7 @@
 #include "chapters.h"
 #include "playback.h"
 #include "backdrop.h"
+#include "iap.h"
 #include "viewport.h"
 #if CONFIG_TUNER
 #include "radio.h"
@@ -3754,6 +3755,348 @@ void skin_idle_clock_draw(struct screen *display, const char *time, int level)
     const int room = MAX(fill - 1, 0);
     idle_clock_part(display, data, "idleroom", room, room, full - room);
     display->set_viewport(last);
+}
+
+/* iPod Hi-Fi Dock Now Playing views (Large Album Art & Across-the-Room) */
+#define DOCK_VOL_TICKS (2 * HZ)
+static struct viewport dock_vp;
+
+static bool dock_large_cover(const fb_data **pixels, int *width, int *height)
+{
+#if defined(HAVE_ALBUMART) && LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+    if (global_settings.album_art == AA_OFF)
+        return false;
+    const struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
+    const int slots[2] = { iap_hifi_aa_slot(),
+                           data ? data->playback_aa_slot2 : -1 };
+    for (int i = 0; i < 2; i++)
+    {
+        if (slots[i] < 0)
+            continue;
+        const int handle = playback_current_aa_hid(slots[i]);
+        struct bitmap *bmp;
+        if (handle >= 0 && bufgetdata(handle, 0, (void *)&bmp) > 0
+            && bmp->width > 0 && bmp->height > 0)
+        {
+            *pixels = (const fb_data *)bmp->data;
+            *width = bmp->width;
+            *height = bmp->height;
+            return true;
+        }
+    }
+#if defined(ITUNESDB_HAVE_ART) && defined(AUDIO_FAST_SKIP_PREVIEW)
+    struct itunesdb_art art;
+    const struct mp3entry *id3 = get_wps_state()->id3;
+    if (id3 && id3->path[0] && (audio_status() & AUDIO_STATUS_PLAY)
+        && (playback_skip_art(&art)
+            || itunesdb_find_track_art(id3, id3->path, &art)))
+    {
+        if (!(kept_art[1].width > 0 && kept_art[1].handle < 0
+              && kept_art[1].offset == art.offset
+              && !strcmp(kept_art[1].path, art.path)
+              && kept_art[1].asked_width == ART_KEPT_SIZE))
+        {
+            struct bitmap bm;
+            memset(&bm, 0, sizeof(bm));
+            bm.width = ART_KEPT_SIZE;
+            bm.height = ART_KEPT_SIZE;
+            bm.data = (unsigned char *)kept_art[1].pixels;
+            kept_art[1].width = 0;
+            if (itunesdb_load_art(&art, &bm,
+                    sizeof(bm) + sizeof(kept_art[1].pixels)) >= 0)
+            {
+                kept_art[1].width = bm.width;
+                kept_art[1].height = bm.height;
+                kept_art[1].handle = -1;
+                kept_art[1].offset = art.offset;
+                strcpy(kept_art[1].path, art.path);
+                kept_art[1].asked_width = ART_KEPT_SIZE;
+                kept_art[1].asked_height = ART_KEPT_SIZE;
+            }
+        }
+        if (kept_art[1].width > 0 && kept_art[1].height > 0)
+        {
+            *pixels = kept_art[1].pixels;
+            *width = kept_art[1].width;
+            *height = kept_art[1].height;
+            return true;
+        }
+    }
+#endif
+    return np_cover(pixels, width, height);
+#else
+    (void)pixels; (void)width; (void)height;
+    return false;
+#endif
+}
+
+bool skin_dock_wps_has_cover(void)
+{
+    const fb_data *pixels;
+    int w, h;
+    return dock_large_cover(&pixels, &w, &h);
+}
+
+static void dock_colours(unsigned *bg, unsigned *ink, unsigned *sub,
+                         unsigned *accent, unsigned *track_bg, unsigned *rule)
+{
+#if defined(HAVE_ALBUMART) && LCD_DEPTH >= 16
+    const struct cover_palette *pal = cover_palette_get();
+    if (pal && pal->whole_screen)
+    {
+        *bg = pal->background;
+        *ink = pal->ink;
+        *sub = pal->secondary;
+        *accent = pal->ink;
+        *track_bg = pal->muted;
+        *rule = pal->muted;
+        return;
+    }
+#endif
+    *bg = ui_colour(UI_COLOUR_GROUND);
+    *ink = ui_colour(UI_COLOUR_TEXT);
+    *sub = ui_colour(UI_COLOUR_SEARCH_SECOND);
+    *accent = ui_metric(UI_METRIC_SELECTION_SIGNAL)
+              ? ui_colour(UI_COLOUR_SIGNAL)
+              : ui_colour(UI_COLOUR_SELECTOR_END);
+    *track_bg = ui_colour(UI_COLOUR_GROUP_BAR);
+    *rule = ui_colour(UI_COLOUR_ROW_RULE);
+}
+
+static int dock_draw_centered(struct screen *display, int font_id, unsigned fg,
+                              int y, int max_w, const char *text)
+{
+    if (!text || !*text)
+        return 0;
+    if (font_id < 0)
+        font_id = FONT_UI;
+    display->setfont(font_id);
+    display->set_foreground(fg);
+    display->set_drawmode(DRMODE_FG);
+    int w = 0, h = 0;
+    display->getstringsize(text, &w, &h);
+    if (w <= max_w)
+    {
+        display->putsxy((LCD_WIDTH - w) / 2, y, text);
+        return h;
+    }
+    char clipped[192];
+    size_t len = MIN(strlen(text), sizeof(clipped) - 4);
+    memcpy(clipped, text, len);
+    while (len > 0)
+    {
+        do {
+            len--;
+        } while (len > 0 && (clipped[len] & 0xC0) == 0x80);
+        while (len > 0 && clipped[len - 1] == ' ')
+            len--;
+        memcpy(clipped + len, "\xe2\x80\xa6", 4); /* UTF-8 ellipsis */
+        display->getstringsize(clipped, &w, &h);
+        if (w <= max_w)
+            break;
+    }
+    display->putsxy(MAX(4, (LCD_WIDTH - w) / 2), y, clipped);
+    return h;
+}
+
+static void dock_draw_bar(struct screen *display, int x, int y, int w, int h,
+                          int permille, unsigned fill_col, unsigned track_col)
+{
+    permille = MAX(0, MIN(1000, permille));
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_foreground(track_col);
+    display->fillrect(x, y, w, h);
+    if (h >= 5)
+    {
+        /* Soft 1px corners for a pill look */
+        unsigned bg = display->get_background();
+        display->set_foreground(bg);
+        display->drawpixel(x, y);
+        display->drawpixel(x, y + h - 1);
+        display->drawpixel(x + w - 1, y);
+        display->drawpixel(x + w - 1, y + h - 1);
+    }
+    const int fill = permille * w / 1000;
+    if (fill > 0)
+    {
+        display->set_foreground(fill_col);
+        display->fillrect(x, y, fill, h);
+        if (h >= 5)
+        {
+            unsigned bg = display->get_background();
+            display->set_foreground(bg);
+            display->drawpixel(x, y);
+            display->drawpixel(x, y + h - 1);
+            if (fill == w)
+            {
+                display->drawpixel(x + w - 1, y);
+                display->drawpixel(x + w - 1, y + h - 1);
+            }
+        }
+    }
+}
+
+void skin_dock_wps_draw(struct gui_wps *gwps)
+{
+    struct screen *display = gwps->display;
+    const struct mp3entry *id3 = get_wps_state()->id3;
+    if (!id3 || display->screen_type != SCREEN_MAIN)
+        return;
+
+    const int top = ui_metric(UI_METRIC_STATUS_ROWS);
+    const int body_h = LCD_HEIGHT - top;
+    if (body_h <= 0)
+        return;
+
+    unsigned bg, ink, sub, accent, track_bg, rule;
+    dock_colours(&bg, &ink, &sub, &accent, &track_bg, &rule);
+
+    viewport_set_fullscreen(&dock_vp, SCREEN_MAIN);
+    struct viewport *last = display->set_viewport(&dock_vp);
+    const int prev_font = dock_vp.font;
+    const unsigned prev_fg = display->get_foreground();
+    const unsigned prev_bg = display->get_background();
+
+    display->set_background(bg);
+    display->set_foreground(bg);
+    display->set_drawmode(DRMODE_SOLID);
+    display->fillrect(0, top, LCD_WIDTH, body_h);
+
+    const fb_data *pixels = NULL;
+    int sw = 0, sh = 0;
+    const bool has_art = dock_large_cover(&pixels, &sw, &sh);
+    const bool show_vol = global_status.last_volume_change
+        && TIME_BEFORE(current_tick,
+                       global_status.last_volume_change + DOCK_VOL_TICKS);
+    const int margin = (LCD_WIDTH >= 320) ? 16 : 10;
+    const int bar_h = (LCD_HEIGHT >= 240) ? 6 : 5;
+
+    if (global_settings.hifi_wps_mode == HIFI_WPS_LARGE_ART)
+    {
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+        if (has_art)
+        {
+            const int side = MIN(ART_KEPT_SIZE,
+                                 body_h - (show_vol ? 24 : 10));
+            const int cx = (LCD_WIDTH - side) / 2;
+            const int cy = top + (body_h - (show_vol ? 16 : 0) - side) / 2;
+            display->set_foreground(rule);
+            display->drawrect(cx - 1, cy - 1, side + 2, side + 2);
+            cover_in_box(pixels, sw, sh, cx, cy, side, side, &dock_vp);
+            if (ui_metric(UI_METRIC_COVER_GLASS))
+                cover_glass(cx, cy, side, side, GLASS_WINDOW);
+        }
+#endif
+        if (show_vol)
+        {
+            dock_draw_bar(display, margin, LCD_HEIGHT - 12,
+                          LCD_WIDTH - 2 * margin, bar_h,
+                          skin_volume_share(), accent, track_bg);
+        }
+    }
+    else
+    {
+        /* Across-the-Room Dock UI */
+        const char *title = id3->title && *id3->title ? id3->title : id3->path;
+        if (title == id3->path)
+        {
+            const char *slash = strrchr(title, '/');
+            if (slash && slash[1])
+                title = slash + 1;
+        }
+        const char *artist = (id3->artist && *id3->artist) ? id3->artist
+                           : (id3->albumartist && *id3->albumartist)
+                             ? id3->albumartist
+                           : (const char *)str(LANG_UNKNOWN_ARTIST);
+        const int artist_font = font_find(ui_font_file(UI_FONT_HEADER_ARTIST));
+        const int sub_font = font_find(ui_font_file(UI_FONT_SUBLINE));
+        const int max_w = LCD_WIDTH - 2 * margin;
+        const int bar_y = LCD_HEIGHT - ((LCD_HEIGHT >= 240) ? 13 : 10);
+
+#if LCD_DEPTH == 16 && LCD_STRIDEFORMAT != VERTICAL_STRIDE
+        if (has_art)
+        {
+            const int side = (LCD_HEIGHT >= 240) ? 120 : 82;
+            const int cx = (LCD_WIDTH - side) / 2;
+            const int cy = top + ((LCD_HEIGHT >= 240) ? 6 : 4);
+            display->set_foreground(rule);
+            display->drawrect(cx - 1, cy - 1, side + 2, side + 2);
+            cover_in_box(pixels, sw, sh, cx, cy, side, side, &dock_vp);
+            if (ui_metric(UI_METRIC_COVER_GLASS))
+                cover_glass(cx, cy, side, side, GLASS_WINDOW);
+
+            const int ty = cy + side + ((LCD_HEIGHT >= 240) ? 7 : 4);
+            const int th = dock_draw_centered(display, FONT_UI, ink, ty,
+                                              max_w, title);
+            dock_draw_centered(display, artist_font, sub,
+                               ty + th + ((LCD_HEIGHT >= 240) ? 2 : 1),
+                               max_w, artist);
+        }
+        else
+#endif
+        {
+            const char *album = (id3->album && *id3->album)
+                              ? id3->album
+                              : (const char *)str(LANG_UNKNOWN_ALBUM);
+            int tw = 0, th = 0, aw = 0, ah = 0;
+            display->setfont(FONT_UI);
+            display->getstringsize(title, &tw, &th);
+            display->setfont(artist_font >= 0 ? artist_font : FONT_UI);
+            display->getstringsize(artist, &aw, &ah);
+            const int block_h = th + ah * 2 + 12;
+            int ty = top + MAX(6, (bar_y - top - block_h) / 2);
+            ty += dock_draw_centered(display, FONT_UI, ink, ty, max_w, title) + 6;
+            ty += dock_draw_centered(display, artist_font, sub, ty, max_w, artist) + 4;
+            dock_draw_centered(display, sub_font, sub, ty, max_w, album);
+        }
+
+        if (show_vol)
+        {
+            char vbuf[32];
+            snprintf(vbuf, sizeof(vbuf), "%s %d%%", str(LANG_VOLUME),
+                     (skin_volume_share() + 5) / 10);
+            if (global_settings.volume_number)
+            {
+                int vw = 0, vh = 0;
+                display->setfont(sub_font >= 0 ? sub_font : FONT_UI);
+                display->getstringsize(vbuf, &vw, &vh);
+                /* Clear artist row only if volume label overlaps it */
+                display->set_drawmode(DRMODE_SOLID);
+                display->set_foreground(bg);
+                display->fillrect(0, bar_y - vh - 3, LCD_WIDTH, vh + 2);
+                dock_draw_centered(display, sub_font, ink, bar_y - vh - 2,
+                                   max_w, vbuf);
+            }
+            dock_draw_bar(display, margin, bar_y, max_w, bar_h,
+                          skin_volume_share(), accent, track_bg);
+        }
+        else
+        {
+            const unsigned long elapsed = id3->elapsed
+                                        + get_wps_state()->ff_rewind_count;
+            const int prog = id3->length > 0
+                ? (int)MIN(1000ULL, (uint64_t)elapsed * 1000ULL / id3->length)
+                : 0;
+            dock_draw_bar(display, margin, bar_y, max_w, bar_h,
+                          prog, accent, track_bg);
+        }
+    }
+
+    display->setfont(prev_font);
+    display->set_foreground(prev_fg);
+    display->set_background(prev_bg);
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_viewport(last);
+}
+
+void skin_dock_wps_volume_changed(void)
+{
+    struct gui_wps *gwps = skin_get_gwps(WPS, SCREEN_MAIN);
+    const int top = ui_metric(UI_METRIC_STATUS_ROWS);
+    skin_dock_wps_draw(gwps);
+    skin_forget_shown();
+    if (LCD_HEIGHT > top)
+        gwps->display->update_rect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
 }
 
 bool skin_section_update(void)

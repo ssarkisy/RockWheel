@@ -39,6 +39,7 @@
 #include "gui/skin_engine/cover_palette.h"
 #include "album_header.h"
 #include "night_mode.h"
+#include "iap.h"
 #include "gui/lyrics.h"
 #include "gui/list.h"
 
@@ -407,6 +408,9 @@ bool night_mode_theme_can_change(int context)
     return !theme_held && theme_can_change_here(context & ~ALLOW_SOFTLOCK);
 }
 
+static bool hifi_night_suppressed;
+static bool hifi_night_was_on;
+
 bool night_mode_poll(int context)
 {
     /* A change held, the schedule's or one made over a screen that couldn't
@@ -423,6 +427,44 @@ bool night_mode_poll(int context)
             return true;
         }
     }
+
+    /* Suspend Night Mode while docked in an Apple iPod Hi-Fi when enabled */
+    const bool suppress = iap_hifi_connected() && global_settings.hifi_disable_night;
+    if (suppress != hifi_night_suppressed)
+    {
+        hifi_night_suppressed = suppress;
+        if (suppress)
+        {
+            hifi_night_was_on = global_settings.night_mode;
+            if (global_settings.night_mode)
+            {
+                night_set(false, false, theme_here);
+                return theme_here;
+            }
+        }
+        else
+        {
+            bool want_on = hifi_night_was_on;
+#if CONFIG_RTC
+            if (global_settings.night_schedule)
+            {
+                struct tm *tm = get_time();
+                if (valid_time(tm))
+                {
+                    want_on = in_schedule(tm);
+                    global_settings.night_was_in = want_on;
+                }
+            }
+#endif
+            if (want_on != global_settings.night_mode)
+            {
+                night_set(want_on, global_settings.night_schedule, theme_here);
+                return theme_here;
+            }
+        }
+    }
+    if (hifi_night_suppressed)
+        return false;
 #if CONFIG_RTC
     static long next_poll;
 

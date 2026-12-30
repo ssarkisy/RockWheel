@@ -92,6 +92,7 @@
 #endif
 #include "skin_engine/menu_cover.h"
 #include "night_mode.h"
+#include "iap.h"
 #include "scrobbler.h"
 #include "listening_history.h"
 #include "gui/lyrics.h"
@@ -3707,6 +3708,24 @@ const struct settings_list settings[] = {
                   overclock, LANG_OVERCLOCK, false, "overclock",
                   overclock_changed),
 #endif
+    /* Speakers menu (Apple iPod Hi-Fi) */
+    CHOICE_SETTING(0, hifi_tone, LANG_HIFI_TONE_CONTROL, HIFI_TONE_NORMAL,
+                   "hifi tone control", "normal,treble boost,bass boost",
+                   iap_hifi_set_tone, 3,
+                   ID2P(LANG_NORMAL), ID2P(LANG_HIFI_TREBLE_BOOST),
+                   ID2P(LANG_HIFI_BASS_BOOST)),
+    CHOICE_SETTING(0, hifi_wps_mode, LANG_NOW_PLAYING, HIFI_WPS_DOCK_UI,
+                   "hifi now playing", "off,large art,across room",
+                   NULL, 3,
+                   ID2P(LANG_OFF), ID2P(LANG_HIFI_LARGE_ART),
+                   ID2P(LANG_HIFI_ACROSS_ROOM)),
+    CHOICE_SETTING(0, hifi_backlight, LANG_BACKLIGHT, HIFI_BACKLIGHT_KEYPRESS,
+                   "hifi backlight", "on keypress,always on,always off",
+                   iap_hifi_backlight_setting, 3,
+                   ID2P(LANG_HIFI_ON_KEYPRESS), ID2P(LANG_ALWAYS_ON),
+                   ID2P(LANG_HIFI_ALWAYS_OFF)),
+    OFFON_SETTING(0, hifi_disable_night, LANG_HIFI_DISABLE_NIGHT, true,
+                  "hifi disable night mode", NULL),
 };
 
 const int nb_settings = sizeof(settings)/sizeof(*settings);

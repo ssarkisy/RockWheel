@@ -265,6 +265,7 @@ static int backlight_timeout_normal = 5*HZ;
 #if CONFIG_CHARGING
 static int backlight_timeout_plugged = 5*HZ;
 #endif
+static int backlight_dock_override = BACKLIGHT_DOCK_NONE;
 static int backlight_on_button_hold = 0;
 static void backlight_handle_timeout(void);
 
@@ -1328,6 +1329,12 @@ int backlight_get_current_timeout(void)
         )
         return (backlight_on_button_hold == 2) ? 0 : -1;
         /* always on or always off */
+    else if (backlight_dock_override == BACKLIGHT_DOCK_ALWAYS_ON)
+        return 0;
+    else if (backlight_dock_override == BACKLIGHT_DOCK_ALWAYS_OFF)
+        return -1;
+    else if (backlight_dock_override == BACKLIGHT_DOCK_KEYPRESS)
+        return backlight_timeout_normal > 0 ? backlight_timeout_normal : 10 * HZ;
     else
 #if CONFIG_CHARGING
         if (power_input_present())
@@ -1341,6 +1348,19 @@ void backlight_set_timeout(int value)
 {
     backlight_timeout_normal = HZ * value;
     queue_post(&backlight_queue, BACKLIGHT_TMO_CHANGED, 0);
+}
+
+void backlight_set_dock_override(int mode)
+{
+    if (backlight_dock_override == mode)
+        return;
+    backlight_dock_override = mode;
+    queue_post(&backlight_queue, BACKLIGHT_TMO_CHANGED, 0);
+}
+
+bool backlight_dock_remote_wakes(void)
+{
+    return backlight_dock_override == BACKLIGHT_DOCK_KEYPRESS;
 }
 
 #if CONFIG_CHARGING
@@ -1575,6 +1595,8 @@ void backlight_keep_on_aside(bool aside) {(void)aside;}
 int backlight_keep_on_aside_lift(void) {return 0;}
 void backlight_keep_on_aside_put(int aside) {(void)aside;}
 void backlight_set_timeout(int value) {(void)value;}
+void backlight_set_dock_override(int mode) {(void)mode;}
+bool backlight_dock_remote_wakes(void) {return false;}
 
 bool is_backlight_on(bool ignore_always_off)
 {

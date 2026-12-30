@@ -26,3 +26,9 @@ void iap_handlepkt_mode4(const unsigned int len, const unsigned char *buf);
 #if CONFIG_TUNER
 void iap_handlepkt_mode7(const unsigned int len, const unsigned char *buf);
 #endif
+void iap_handlepkt_mode8(const unsigned int len, const unsigned char *buf);
+
+void iap_hifi_reset(void);
+void iap_hifi_periodic(void);
+void iap_hifi_auth_done(void);
+void iap_hifi_accessory_info(unsigned char type, const char *text);

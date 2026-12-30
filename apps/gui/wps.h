@@ -81,6 +81,9 @@ bool wps_wheel_is_volume(void);
 /* the lyrics drawn again in their view, from the skin, after it drew their
    viewport afresh */
 void wps_view_redraw(void);
+/* true when Now Playing's body is drawn as the iPod Hi-Fi's Large Album Art
+   or Across-the-Room Dock UI */
+bool wps_dock_view_active(void);
 #ifdef HAVE_PITCHCONTROL
 /* For Now Playing's menu: as it returns, the view of music's Pitch or of a
    podcast's or an audiobook's speed opens, if the skin has a place for it

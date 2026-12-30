@@ -605,6 +605,7 @@ void iap_handlepkt_mode0(const unsigned int len, const unsigned char *buf)
                  */
                 device.auth.state = AUST_AUTH;
                 device.accinfo = ACCST_INIT;
+                iap_hifi_auth_done();
             }
 
             cmd_ok(cmd);
@@ -845,6 +846,7 @@ void iap_handlepkt_mode0(const unsigned int len, const unsigned char *buf)
                 iap_send_tx();
             }
 #endif
+            iap_hifi_auth_done();
             iap_set_remote_volume();
 
             break;
@@ -1037,7 +1039,22 @@ void iap_handlepkt_mode0(const unsigned int len, const unsigned char *buf)
                     break;
                 }
 
-                /* For now, ignore all other information */
+                /* Name, Manufacturer, Model number, Serial number */
+                case 0x01:
+                case 0x06:
+                case 0x07:
+                case 0x08:
+                {
+                    char info_str[64];
+                    size_t slen = MIN((size_t)(len - 3), sizeof(info_str) - 1);
+                    memcpy(info_str, &buf[0x03], slen);
+                    info_str[slen] = '\0';
+                    acclog_note("RetAccessoryInfo 0x%02x: %s", buf[0x02], info_str);
+                    iap_hifi_accessory_info(buf[0x02], info_str);
+                    break;
+                }
+
+                /* Ignore remaining numeric/version fields */
                 default:
                 {
                     break;

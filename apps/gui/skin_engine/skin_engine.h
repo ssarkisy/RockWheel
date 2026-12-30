@@ -139,6 +139,9 @@ void skin_lyrics_head_draw(struct screen *display, struct viewport *clip, int dy
    past it */
 bool skin_idle_clock(void);
 void skin_idle_clock_draw(struct screen *display, const char *time, int level);
+bool skin_dock_wps_has_cover(void);
+void skin_dock_wps_draw(struct gui_wps *gwps);
+void skin_dock_wps_volume_changed(void);
 bool skin_art_colours_update(const struct wps_data *data);
 /* For those colours (cover_palette.c), the cover shown from the library
    (COVER_ART_BY_COLOUR): the pixels of its copy that Now Playing's cover

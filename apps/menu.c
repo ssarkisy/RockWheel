@@ -44,6 +44,7 @@
 #include "gui/ui_theme.h"
 #include "settings_list.h"
 #include "night_mode.h"
+#include "iap.h"
 #include "option_select.h"
 #include "screens.h"
 #include "talk.h"
@@ -1932,6 +1933,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
 #if CONFIG_TUNER
     bool radio_there = radio_hardware_present();
 #endif
+    bool hifi_there = iap_hifi_connected();
     start_action = init_menu_lists(menu, &lists, selected, true, parent,
                                    buf, sizeof buf);
     vps = *(lists.parent);
@@ -1980,6 +1982,28 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
             }
         }
 #endif
+        /* Apple iPod Hi-Fi docked or undocked: Speakers comes or goes on the
+           main menu, or closes if open when undocked */
+        if (hifi_there != iap_hifi_connected())
+        {
+            hifi_there = !hifi_there;
+            if (menu == &speakers_menu && !hifi_there)
+            {
+                ret = GO_TO_PREVIOUS;
+                done = true;
+                continue;
+            }
+            if (menu == &root_menu_)
+            {
+                init_menu_lists(menu, &lists,
+                                get_menu_selection(gui_synclist_get_sel_pos(&lists),
+                                                   menu),
+                                false, vps, buf, sizeof buf);
+                redraw_lists = true;
+                if (!(action & SYS_EVENT))
+                    action = ACTION_NONE;
+            }
+        }
 #ifdef HAVE_CONTROL_CENTER
         /* a setting changed on the Control Center's page 2 over the main
            menu, as a row of Main Menu: its rows at once, as for the Radio

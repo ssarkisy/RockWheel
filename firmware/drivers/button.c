@@ -116,7 +116,13 @@ static void button_remote_post(void)
     /* Post events for the remote control */
     int btn = remote_control_rx();
     if(btn)
+    {
+#ifdef HAVE_BACKLIGHT
+        if (backlight_dock_remote_wakes())
+            backlight_on();
+#endif
         button_queue_try_post(btn, 0);
+    }
 #endif
 }
 

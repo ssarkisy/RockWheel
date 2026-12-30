@@ -90,6 +90,7 @@
 #include "buffering.h"
 #include "disk.h"
 #include "backlight.h"
+#include "iap.h"
 #include "icons.h"
 #include "free_space.h"
 #include "disk_use.h"
@@ -1353,6 +1354,7 @@ static const struct root_items items[] = {
     [GO_TO_SYSTEM_SCREEN] = { miscscrn, &info_menu, &system_menu },
     [GO_TO_SHORTCUTMENU] = { do_shortcut_menu, NULL, NULL },
     [GO_TO_EXTRAS] = { miscscrn, (struct menu_item_ex*)&extras_menu, NULL },
+    [GO_TO_SPEAKERS] = { miscscrn, (struct menu_item_ex*)&speakers_menu, NULL },
 #ifdef HAVE_TAGCACHE
     [GO_TO_SHUFFLE_SONGS] = { shuffle_songs, NULL, NULL },
     [GO_TO_SHUFFLE_ALBUMS] = { shuffle_albums, NULL, NULL },
@@ -1512,6 +1514,9 @@ MENUITEM_RETURNVALUE(rec, ID2P(LANG_RECORDING), GO_TO_RECSCREEN,
 MENUITEM_RETURNVALUE(fm, ID2P(LANG_RADIO), GO_TO_FM,
                         item_callback, Icon_Radio_screen);
 #endif
+/* Speakers, shown while docked in an Apple iPod Hi-Fi (menu.c). */
+MENUITEM_RETURNVALUE(speakers_item, ID2P(LANG_SPEAKERS), GO_TO_SPEAKERS,
+                        item_callback, Icon_Submenu);
 MENUITEM_RETURNVALUE(menu_, ID2P(LANG_SETTINGS), GO_TO_MAINMENU,
                         NULL, Icon_Submenu_Entered);
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
@@ -1558,6 +1563,7 @@ static struct menu_table menu_table[] = {
 #if CONFIG_TUNER
     { "radio", &fm },
 #endif
+    { "speakers", &speakers_item },
     { "playlists", &playlists },
     { "plugins", &rocks_browser },
     { "extras", &extras_item },
@@ -1650,10 +1656,10 @@ void root_menu_set_default(void* setting, void* defaultval)
 #ifdef HAVE_VIDEOS_MENU
                    "videos, "
 #endif
-                   "photos, extras, radio, settings, shuffle_songs, "
+                   "photos, extras, radio, speakers, settings, shuffle_songs, "
                    "shuffle, sleep, turn_off, wps";
 #else
-    char order[] = "bookmarks, database, photos, extras, radio, settings, shuffle_songs, shuffle, wps";
+    char order[] = "bookmarks, database, photos, extras, radio, speakers, settings, shuffle_songs, shuffle, wps";
 #endif
     (void)defaultval;
 
@@ -1772,6 +1778,12 @@ static int item_callback(int action,
             }
             else
 #endif
+            if (this_item == &speakers_item)
+            {
+                if (!iap_hifi_connected())
+                    return ACTION_EXIT_MENUITEM;
+            }
+            else
                 if (this_item == &bookmarks)
             {
                 if (global_settings.usemrb == 0)

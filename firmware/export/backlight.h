@@ -60,6 +60,16 @@ int backlight_keep_on_aside_lift(void);
 void backlight_keep_on_aside_put(int aside);
 void backlight_set_timeout(int value);
 
+/* Apple iPod Hi-Fi Speakers > Backlight override while docked */
+enum {
+    BACKLIGHT_DOCK_NONE = 0,
+    BACKLIGHT_DOCK_KEYPRESS,
+    BACKLIGHT_DOCK_ALWAYS_ON,
+    BACKLIGHT_DOCK_ALWAYS_OFF,
+};
+void backlight_set_dock_override(int mode);
+bool backlight_dock_remote_wakes(void);
+
 #ifdef HAVE_BACKLIGHT
 void backlight_init(void) INIT_ATTR;
 void backlight_close(void);

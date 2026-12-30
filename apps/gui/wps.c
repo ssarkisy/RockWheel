@@ -76,6 +76,7 @@
 #include "list.h"
 #include "ui_theme.h"
 #include "night_mode.h"
+#include "iap.h"
 #include "skin_engine/cover_palette.h"
 #include "skin_engine/rating_lamp.h"
 #include "after_album.h"
@@ -873,6 +874,19 @@ void wps_view_redraw(void)
         draw_lyrics();
 }
 
+bool wps_dock_view_active(void)
+{
+    const struct wps_state *state = get_wps_state();
+    if (!iap_hifi_connected() || state->display_mode != WPS_MODE_VOLUME
+        || !state->id3)
+        return false;
+    if (global_settings.hifi_wps_mode == HIFI_WPS_DOCK_UI)
+        return true;
+    if (global_settings.hifi_wps_mode == HIFI_WPS_LARGE_ART)
+        return skin_dock_wps_has_cover();
+    return false;
+}
+
 static bool display_mode_available(enum wps_display_mode mode)
 {
     struct mp3entry *id3 = get_wps_state()->id3;
@@ -891,6 +905,9 @@ static bool display_mode_available(enum wps_display_mode mode)
         case WPS_MODE_ALBUMART:
 #ifdef HAVE_ALBUMART
         {
+            if (iap_hifi_connected()
+                && global_settings.hifi_wps_mode == HIFI_WPS_LARGE_ART)
+                return false;
             /* needs a skin with a second, full screen album art */
             struct wps_data *data = skin_get_gwps(WPS, SCREEN_MAIN)->data;
             return data->playback_aa_slot2 >= 0
@@ -1017,7 +1034,13 @@ static bool clock_shown;
    (display_mode_tick() skipped) */
 static int view_wait(int wait)
 {
-    if (ui_metric(UI_METRIC_NP_SLIDE)
+    if (wps_dock_view_active() && global_status.last_volume_change
+        && TIME_BEFORE(current_tick, global_status.last_volume_change + 2 * HZ))
+    {
+        const long gone = global_status.last_volume_change + 2 * HZ;
+        wait = MIN(wait, MAX(1, gone - current_tick));
+    }
+    else if (ui_metric(UI_METRIC_NP_SLIDE)
         && get_wps_state()->display_mode == WPS_MODE_VOLUME
         && volume_view_due())
     {
@@ -1083,7 +1106,7 @@ static int clock_minute, clock_level;  /* as drawn */
    skin with the clock: the cheap checks first, the skin's walk last */
 static bool idle_clock_may(void)
 {
-    if (is_backlight_on(false)
+    if (iap_hifi_connected() || is_backlight_on(false)
         || (audio_status() & (AUDIO_STATUS_PLAY | AUDIO_STATUS_PAUSE))
            != AUDIO_STATUS_PLAY)
         return false;
@@ -1467,6 +1490,8 @@ static void check_album_art(void)
 }
 #endif
 
+static bool dock_view_was;
+
 /* Called on every WPS loop timeout */
 static void display_mode_tick(void)
 {
@@ -1475,6 +1500,13 @@ static void display_mode_tick(void)
     check_album_art();
 #endif
     follow_track_change();
+    const bool dock_now = wps_dock_view_active();
+    if (dock_now != dock_view_was)
+    {
+        dock_view_was = dock_now;
+        screens[SCREEN_MAIN].scroll_stop();
+        skin_request_full_update(WPS);
+    }
     if (state->display_mode == WPS_MODE_LYRICS && state->id3
         && lyrics_follow(state->id3->elapsed))
     {
@@ -1765,6 +1797,7 @@ long gui_wps_show(void)
             restore = false;
             /* drawn whole again, the clock gone with whatever covered it */
             clock_shown = false;
+            dock_view_was = wps_dock_view_active();
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
             add_event(LCD_EVENT_ACTIVATION, wps_lcd_activation_hook);
 #endif
@@ -2027,8 +2060,13 @@ long gui_wps_show(void)
                     break;
                 }
 
-                FOR_NB_SCREENS(i)
-                    skin_volume_changed(WPS, i);
+                if (wps_dock_view_active())
+                    skin_dock_wps_volume_changed();
+                else
+                {
+                    FOR_NB_SCREENS(i)
+                        skin_volume_changed(WPS, i);
+                }
                 update = false;
                 break;
             /* fast forward, or the next part of a cue sheet if this is straight

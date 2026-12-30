@@ -52,6 +52,7 @@ extern const struct menu_item_ex
         audiohw_eq_tone_controls,   /* audiohw_eq_menu.c */
 #endif
         radio_region_item,          /* radio_menu.c     */
+        speakers_menu,              /* hifi_menu.c      */
         theme_menu,                 /* theme_menu.c     */
         extras_menu;                /* extras_menu.c    */
 

@@ -24,6 +24,7 @@ menus/plugin_menu.c
 #if CONFIG_TUNER
 menus/radio_menu.c
 #endif
+menus/hifi_menu.c
 #ifdef HAVE_WM8978
 menus/audiohw_eq_menu.c
 #endif
@@ -126,6 +127,7 @@ iap/iap-lingo4.c
 #if CONFIG_TUNER
 iap/iap-lingo7.c
 #endif
+iap/iap-lingo8.c
 #endif
 screen_access.c
 gui/icon.c

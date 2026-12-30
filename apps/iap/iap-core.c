@@ -252,6 +252,7 @@ unsigned char lingo_versions[32][2] = {
 #else
     {0, 0},     /* RF Receiver lingo, 0x07 disabled */
 #endif
+    {1, 0},     /* Accessory Equalizer lingo, 0x08 (iPod Hi-Fi) */
     {}          /* every other lingo, disabled */
 };
 
@@ -468,6 +469,7 @@ void iap_reset_device(struct device_t* device)
     radio_present = 0;
     rmt_tuner_detached();
 #endif
+    iap_hifi_reset();
 }
 
 static int iap_task(struct timeout *tmo)
@@ -1685,6 +1687,7 @@ void iap_periodic(void)
         device.mute = false;
 
     iap_restore_modes();
+    iap_hifi_periodic();
 
 #ifdef HAVE_IDLE_SLEEP
     iap_sleep_step();
@@ -2368,6 +2371,7 @@ void iap_handlepkt(void)
 #if CONFIG_TUNER
             case 7: iap_handlepkt_mode7(length, iap_rxstart+2); break;
 #endif
+            case 8: iap_handlepkt_mode8(length, iap_rxstart+2); break;
             }
         }
 

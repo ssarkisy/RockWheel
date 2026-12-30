@@ -1445,6 +1445,11 @@ struct user_settings
        (videos_screen.h); On at first, as Photos */
     bool main_menu_videos;
 #endif
+    /* Speakers menu (shown when docked in an Apple iPod Hi-Fi, iap.h) */
+    int hifi_tone;
+    int hifi_wps_mode;
+    int hifi_backlight;
+    bool hifi_disable_night;
 };
 
 /* The most times the hint of where Sort By is shows (sort_by_hints), and that
