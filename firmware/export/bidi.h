@@ -42,6 +42,13 @@ static inline bool is_rtl_char(ucschar_t c)
            );
 }
 
+/* The digits of Arabic and of Persian: of a right-to-left script, but a number
+ * is written from the left in them too. */
+static inline bool is_rtl_digit(ucschar_t c)
+{
+    return (c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9);
+}
+
 /* True if the string's first strongly-directional character is RTL, i.e. the
  * string should be laid out right-to-left. */
 bool text_is_rtl(const unsigned char *str);
@@ -60,7 +67,10 @@ struct arabic_join {
 
 /* the next character of a text, 0 at its end: what's drawn before it, two
    characters at most, into out, and their count. A letter of Arabic waits for
-   the next character, all else is passed on after the letter that waited. */
+   the next character, all else is passed on after the letter that waited. But
+   a vowel mark after a letter that waits gives nothing, and the letter waits
+   on: the letters on both sides of a mark are joined. A mark has no width of
+   its own, and bidi_l2v() puts it after its letter itself. */
 int arabic_join_next(struct arabic_join *join, ucschar_t ch, ucschar_t out[2]);
 /* a letter that waits so */
 bool arabic_join_letter(ucschar_t ch);

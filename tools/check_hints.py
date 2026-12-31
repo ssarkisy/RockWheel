@@ -67,6 +67,10 @@ def diacritics(root):
 DIACRITICS = []
 
 
+def is_diacritic(c):
+    return c >= 0x300 and any(a <= c < b for a, b in DIACRITICS)
+
+
 class Forms:
     """firmware/font_han_forms.h: the glyphs of the ideographs and kana in
     Japan's and Taiwan's forms, by their codes"""
@@ -115,7 +119,7 @@ class Fonts:
     def width_of(self, ch):
         """of a character as it's drawn, as font_measurestring() takes it"""
         c = ord(ch)
-        if c >= 0x300 and any(a <= c < b for a, b in DIACRITICS):
+        if is_diacritic(c):
             return 0
         if 0x200b <= c <= 0x200f or 0x2060 <= c <= 0x2064 or 0xfe00 <= c <= 0xfe0f \
                 or c == 0xfeff:
@@ -178,6 +182,8 @@ class Join:
     def next(self, ch):
         arab = ARAB[0]
         prev, cur = self.prev, arab.lookup(ord(ch))
+        if cur is None and prev and is_diacritic(ord(ch)):
+            return []
         if cur is None:
             out = []
             if prev:

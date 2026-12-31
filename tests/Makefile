@@ -11,6 +11,8 @@
 #
 #   make -C tests check          everything; non-zero on a failure
 #   make -C tests check-keys     the sort and album keys
+#   make -C tests check-bidi     a line of Persian, Arabic or Hebrew as it's
+#                                drawn
 #   make -C tests check-itunesdb iTunesDB and ArtworkDB, whole and damaged
 #   make -C tests check-covers   the prepared covers' sums and tables
 #   make -C tests check-rebuild  Rebuild Synced Covers from the choice to
@@ -172,7 +174,7 @@ FIRMWARE_OBJ := $(addprefix $(OBJ)/,$(FIRMWARE_SRC:.c=.o))
 LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	$(OBJ)/apps/file_write.o
 
-.PHONY: check-libcheck
+.PHONY: check-libcheck check-bidi
 .PHONY: all check check-keys check-itunesdb check-covers check-rebuild \
 	check-noise check-history-sort \
 	check-codecs check-atawait check-fatsearch check-dircache \
@@ -194,9 +196,9 @@ all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_tag_walks $(BUILD)/test_iap_audio \
 	$(BUILD)/test_disk_use $(BUILD)/test_places
 
-all: $(BUILD)/test_libcheck
+all: $(BUILD)/test_libcheck $(BUILD)/test_bidi
 
-check: check-libcheck
+check: check-libcheck check-bidi
 check: check-keys check-itunesdb check-covers check-rebuild check-noise \
 	check-wheel \
 	check-codecs check-atawait check-fatsearch check-dircache \
@@ -225,6 +227,11 @@ $(OBJ)/lib/%.o: $(TESTS)/lib/%.c
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
 
 $(OBJ)/keys/%.o: $(TESTS)/keys/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
+
+$(OBJ)/bidi/%.o: $(TESTS)/bidi/%.c
 	@mkdir -p $(dir $@)
 	@echo CC $(subst $(ROOT)/,,$<)
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
@@ -266,6 +273,18 @@ $(BUILD)/test_keys: $(OBJ)/keys/test_keys.o $(OBJ)/apps/album_years.o \
 
 check-keys: $(BUILD)/test_keys
 	@$(BUILD)/test_keys
+
+# A line of text as it's drawn: bidi.c and arabjoin.c, with the system font's
+# header of the playlists' test
+$(OBJ)/firmware/bidi.o: CFLAGS += -I$(TESTS)/lines
+$(BUILD)/test_bidi: $(OBJ)/bidi/test_bidi.o $(OBJ)/firmware/bidi.o \
+		$(OBJ)/firmware/arabjoin.o $(OBJ)/firmware/common/diacritic.o \
+		$(FIRMWARE_OBJ) $(LIB_OBJ)
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-bidi: $(BUILD)/test_bidi
+	@$(BUILD)/test_bidi
 
 # iTunesDB and ArtworkDB: test_itunesdb.c builds itunesdb.c itself, to reach
 # its parser's static functions
