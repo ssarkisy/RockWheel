@@ -779,9 +779,10 @@ static int sleeptimer_duration_cb(int action,
     return action;
 }
 
-/* Sleep Timer as on a stock iPod: a list of durations, or Off; and last, for a
-   podcast or an audiobook, End of Chapter (audio_set_end_of_chapter()) */
-static const int sleep_timer_minutes[] = { 0, 15, 30, 60, 90, 120 };
+/* Sleep Timer as on a stock iPod, with 10 Minutes before 15: a list of
+   durations, or Off; and last, for a podcast or an audiobook, End of Chapter
+   (audio_set_end_of_chapter()) */
+static const int sleep_timer_minutes[] = { 0, 10, 15, 30, 60, 90, 120 };
 #define SLEEP_TIMER_DURATIONS ((int)ARRAYLEN(sleep_timer_minutes))
 #define SLEEP_TIMER_CHAPTER SLEEP_TIMER_DURATIONS
 
